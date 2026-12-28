@@ -6,6 +6,9 @@
       const minY = p.minY - pad, maxY = p.maxY + pad;
       const minZ = p.minZ - pad, maxZ = p.maxZ + pad;
 
+      // Avoid snapping camera inward to minDist when the player stands flush inside the pad box
+      if (ox > minX && ox < maxX && oy > minY && oy < maxY && oz > minZ && oz < maxZ) return maxDist;
+
       if (Math.abs(dx) < 1e-6) { if (ox < minX || ox > maxX) return maxDist; }
       else {
         let t1 = (minX - ox) / dx, t2 = (maxX - ox) / dx;

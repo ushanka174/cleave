@@ -115,7 +115,7 @@
     @media (pointer: coarse) { #touchControls { display: flex; } }
     #toast { transition: opacity 160ms ease, transform 160ms ease; }
 
-/* Damage numbers floating over training dummies */
+/* Damage numbers floating over players */
 #damageNumbers { position: fixed; inset: 0; pointer-events: none; z-index: 25; overflow: hidden; }
 .dmg-num {
   position: absolute; transform: translate(-50%, -50%); white-space: nowrap;

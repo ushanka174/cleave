@@ -52,21 +52,44 @@ const DEFAULT_SKIN = {
   leftArm: '#fcd5b5',
   rightArm: '#fcd5b5',
   leftLeg: '#1e293b',
-  rightLeg: '#1e293b'
+  rightLeg: '#1e293b',
+  face: 'smile',
+  hat: 'none',
+  back: 'none'
 };
 
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+const VALID_FACES = new Set([
+  'smile', 'grin', 'cool', 'wink', 'smug',
+  'angry', 'surprised', 'happy', 'sleepy', 'hurt'
+]);
+const VALID_HATS = new Set([
+  'none', 'dominus', 'crown', 'valkyrie', 'tophat',
+  'cap', 'wizard', 'halo', 'bandana', 'horns'
+]);
+const VALID_BACKS = new Set([
+  'none', 'cape', 'wings', 'darkwings', 'katana', 'shield', 'jetpack'
+]);
 
 function sanitizeSkin(raw, fallback = DEFAULT_SKIN) {
   const src = raw && typeof raw === 'object' ? raw : {};
   const pick = (k) => HEX_RE.test(String(src[k] || '')) ? String(src[k]).toLowerCase() : fallback[k];
+  const rawFace = typeof src.face === 'string' ? src.face.trim().toLowerCase() : '';
+  const rawHat = typeof src.hat === 'string' ? src.hat.trim().toLowerCase() : '';
+  const rawBack = typeof src.back === 'string' ? src.back.trim().toLowerCase() : '';
+  const face = VALID_FACES.has(rawFace) ? rawFace : (VALID_FACES.has(fallback.face) ? fallback.face : 'smile');
+  const hat = VALID_HATS.has(rawHat) ? rawHat : (VALID_HATS.has(fallback.hat) ? fallback.hat : 'none');
+  const back = VALID_BACKS.has(rawBack) ? rawBack : (VALID_BACKS.has(fallback.back) ? fallback.back : 'none');
   return {
     head: pick('head'),
     torso: pick('torso'),
     leftArm: pick('leftArm'),
     rightArm: pick('rightArm'),
     leftLeg: pick('leftLeg'),
-    rightLeg: pick('rightLeg')
+    rightLeg: pick('rightLeg'),
+    face,
+    hat,
+    back
   };
 }
 
@@ -77,16 +100,25 @@ function validateUsername(raw) {
   return { ok: true, name, key: name.toLowerCase() };
 }
 
-function hashPassword(password) {
+function scryptAsync(password, salt) {
+  return new Promise((resolve, reject) => {
+    crypto.scrypt(String(password), salt, 64, (err, derived) => {
+      if (err) reject(err);
+      else resolve(derived);
+    });
+  });
+}
+
+async function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
-  const hash = crypto.scryptSync(String(password), salt, 64).toString('hex');
+  const hash = (await scryptAsync(password, salt)).toString('hex');
   return `${salt}:${hash}`;
 }
 
-function verifyPassword(password, stored) {
+async function verifyPassword(password, stored) {
   if (!stored || typeof stored !== 'string' || !stored.includes(':')) return false;
   const [salt, keyHex] = stored.split(':');
-  const derived = crypto.scryptSync(String(password), salt, 64);
+  const derived = await scryptAsync(password, salt);
   const storedBuf = Buffer.from(keyHex, 'hex');
   if (derived.length !== storedBuf.length) return false;
   return crypto.timingSafeEqual(derived, storedBuf);
@@ -145,10 +177,16 @@ class Store {
           };
         }
         const now = Date.now();
+        let expiredRemote = false;
         for (const s of (sessions || [])) {
-          if (s.expires_at >= now && this.data.users[s.user_id]) {
+          if (Number(s.expires_at) >= now && this.data.users[s.user_id]) {
             this.data.sessions[s.token] = { userId: s.user_id, expiresAt: Number(s.expires_at) };
+          } else {
+            expiredRemote = true;
           }
+        }
+        if (expiredRemote) {
+          this._sbWrite(`sfoth_sessions?expires_at=lt.${now}`, { method: 'DELETE' }, 'pruneExpiredSessions');
         }
         this.ready = true;
         console.log(`[DB] Connected to Supabase (${Object.keys(this.data.users).length} accounts, ${Object.keys(this.data.sessions).length} active sessions)`);
@@ -165,6 +203,7 @@ class Store {
       this.ready = true;
       console.log(`[DB] Using local JSON file (${DB_FILE})`);
     }
+    setInterval(() => this.pruneSessions(), 60 * 60 * 1000).unref();
   }
 
   loadLocal() {
@@ -173,7 +212,14 @@ class Store {
       if (fs.existsSync(DB_FILE)) {
         const parsed = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
         if (parsed && typeof parsed === 'object') {
-          this.data.users = parsed.users || {};
+          this.data.users = {};
+          for (const [id, u] of Object.entries(parsed.users || {})) {
+            if (!u || typeof u !== 'object') continue;
+            this.data.users[id] = Object.assign({}, u, {
+              skin: sanitizeSkin(u.skin),
+              prefs: sanitizePrefs(u.prefs)
+            });
+          }
           this.data.sessions = parsed.sessions || {};
         }
       }
@@ -208,9 +254,18 @@ class Store {
     }
   }
 
+  _sbWrite(endpoint, options, label) {
+    if (!this.supabaseAvailable) return;
+    sbFetch(endpoint, options).catch(() => {
+      setTimeout(() => {
+        sbFetch(endpoint, options).catch(err => console.error(`[DB] ${label} failed after retry:`, err.message));
+      }, 1500);
+    });
+  }
+
   _syncUser(u) {
     if (!this.supabaseAvailable || !u) return;
-    sbFetch('sfoth_users?on_conflict=id', {
+    this._sbWrite('sfoth_users?on_conflict=id', {
       method: 'POST',
       headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
       body: JSON.stringify({
@@ -226,23 +281,23 @@ class Store {
         best_streak: u.bestStreak || 0,
         created_at: u.createdAt
       })
-    }).catch(err => console.error('[DB] syncUser failed:', err.message));
+    }, 'syncUser');
   }
 
   _syncSession(token, userId, expiresAt) {
     if (!this.supabaseAvailable) return;
-    sbFetch('sfoth_sessions?on_conflict=token', {
+    this._sbWrite('sfoth_sessions?on_conflict=token', {
       method: 'POST',
       headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
       body: JSON.stringify({ token, user_id: userId, expires_at: expiresAt })
-    }).catch(err => console.error('[DB] syncSession failed:', err.message));
+    }, 'syncSession');
   }
 
   _deleteSession(token) {
     if (!this.supabaseAvailable) return;
-    sbFetch(`sfoth_sessions?token=eq.${encodeURIComponent(token)}`, {
+    this._sbWrite(`sfoth_sessions?token=eq.${encodeURIComponent(token)}`, {
       method: 'DELETE'
-    }).catch(err => console.error('[DB] deleteSession failed:', err.message));
+    }, 'deleteSession');
   }
 
   pruneSessions() {
@@ -254,7 +309,12 @@ class Store {
         removed = true;
       }
     }
-    if (removed) this.scheduleSave();
+    if (removed) {
+      if (this.supabaseAvailable) {
+        this._sbWrite(`sfoth_sessions?expires_at=lt.${now}`, { method: 'DELETE' }, 'pruneExpiredSessions');
+      }
+      this.scheduleSave();
+    }
   }
 
   publicUser(u) {
@@ -282,7 +342,7 @@ class Store {
     return token;
   }
 
-  register(usernameRaw, passwordRaw, initialSkin) {
+  async register(usernameRaw, passwordRaw, initialSkin) {
     const v = validateUsername(usernameRaw);
     if (!v.ok) return { ok: false, error: v.error };
     const pw = String(passwordRaw || '');
@@ -295,12 +355,20 @@ class Store {
       }
     }
 
+    const passwordHash = await hashPassword(pw);
+    // Re-check uniqueness after async hashing to prevent race duplicates
+    for (const u of Object.values(this.data.users)) {
+      if (u.usernameKey === v.key) {
+        return { ok: false, error: 'That username is already taken.' };
+      }
+    }
+
     const id = 'u_' + crypto.randomUUID().slice(0, 12);
     const user = {
       id,
       username: v.name,
       usernameKey: v.key,
-      passwordHash: hashPassword(pw),
+      passwordHash,
       skin: sanitizeSkin(initialSkin),
       prefs: sanitizePrefs({}),
       score: 0,
@@ -316,11 +384,11 @@ class Store {
     return { ok: true, token, user: this.publicUser(user) };
   }
 
-  login(usernameRaw, passwordRaw) {
+  async login(usernameRaw, passwordRaw) {
     const v = validateUsername(usernameRaw);
     if (!v.ok) return { ok: false, error: 'Invalid username or password.' };
     const user = Object.values(this.data.users).find(u => u.usernameKey === v.key);
-    if (!user || !verifyPassword(String(passwordRaw || ''), user.passwordHash)) {
+    if (!user || !(await verifyPassword(String(passwordRaw || ''), user.passwordHash))) {
       return { ok: false, error: 'Invalid username or password.' };
     }
     const token = this.createSession(user.id);

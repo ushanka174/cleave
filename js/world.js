@@ -55,14 +55,22 @@
       attackTimer: 0,
       attackCooldown: 0,
       lastClickTime: 0,
-      attackHitDone: false,
       lastAttacker: null,
       hitFlash: 0,
       ladderCooldown: 0,
       lastHudHp: -1,
       flying: false,
+      flySpeed: 56,
+      flyPitch: 0,
+      jumpPower: 50,
+      invisible: false,
+      frozen: false,
       godMode: false,
-      walkSpeed: 16
+      walkSpeed: 16,
+      alive: true,
+      voidReported: false,
+      face: 'smile',
+      blinkOffset: Math.random() * 4.2
     };
 
     const camState = { yaw: Math.PI, pitch: 0.34, dist: 16, targetDist: 16, collisionDist: 16, anchor: new THREE.Vector3(0, 3.6, -18), focus: new THREE.Vector3(0, 3.6, -18), lookAhead: new THREE.Vector3(0, 0, 0), trauma: 0, dragging: false, lastX: 0, lastY: 0 };
@@ -151,7 +159,11 @@
           minX: cx - w/2, maxX: cx + w/2,
           minY: cy - h/2, maxY: cy + h/2,
           minZ: cz - d/2, maxZ: cz + d/2,
-          active: true
+          active: true,
+          isDisappearTile,
+          isWobblyPlate,
+          tiltX: 0,
+          tiltZ: 0
         };
         platforms.push(plat);
 
@@ -170,6 +182,8 @@
           wobblyPlates.push({
             mesh, plat,
             baseY: cy,
+            baseMaxY: cy + h / 2,
+            baseMinY: cy - h / 2,
             tiltX: 0, tiltZ: 0, velX: 0, velZ: 0, dip: 0, velDip: 0
           });
         }
@@ -210,24 +224,29 @@
         ladders.push({ minX, maxX, minY, maxY, minZ, maxZ });
       });
 
-      // Set void kill plane dynamically to the map's lowest point minus 20 studs
+      // Set void kill plane dynamically (match server's -260 cap so client never teleports before server)
       let lowestY = Infinity;
       for (let i = 0; i < platforms.length; i++) {
         if (platforms[i].minY < lowestY) lowestY = platforms[i].minY;
       }
-      if (isFinite(lowestY)) voidY = lowestY - 20;
+      if (isFinite(lowestY)) voidY = Math.max(-260, lowestY - 20);
     }
 
 
     function updateSFOTHMechanisms(dt) {
+      const isOnline = (typeof NetClient !== 'undefined' && NetClient.connected);
+      const arenaSec = isOnline ? NetClient.getArenaTimeSec() : 0;
+
       // Classic SFOTH Disappearing Tiles: solid -> flicker warning -> vanish (non-collidable) -> respawn
       for (let i = 0; i < disappearingTiles.length; i++) {
         const tile = disappearingTiles[i];
         const cycle = tile.solidDur + tile.warnDur + tile.goneDur;
-        const baseTime = (typeof NetClient !== 'undefined' && NetClient.connected)
-          ? (NetClient.getArenaTimeSec() + tile.seedOffset)
-          : (tile.timer += dt);
-        const t = ((baseTime % cycle) + cycle) % cycle;
+        if (isOnline) {
+          tile.timer = arenaSec + tile.seedOffset; // keep local timer aligned to prevent snap on disconnect
+        } else {
+          tile.timer += dt;
+        }
+        const t = ((tile.timer % cycle) + cycle) % cycle;
         if (t < tile.solidDur) {
           tile.plat.active = true;
           tile.mesh.visible = true;
@@ -243,24 +262,37 @@
         }
       }
 
-      // Classic SFOTH Wobbly Plates: spring-tilt realistically under player weight when stepped on
+      // Classic SFOTH Wobbly Plates: spring-tilt under local + remote player weight
       const kSpring = 42, damping = 6.2;
       for (let i = 0; i < wobblyPlates.length; i++) {
         const wp = wobblyPlates[i];
         const p = wp.plat;
-        const onPlate = player.grounded &&
-          player.pos.x >= p.minX - 0.3 && player.pos.x <= p.maxX + 0.3 &&
-          player.pos.z >= p.minZ - 0.3 && player.pos.z <= p.maxZ + 0.3 &&
-          Math.abs(player.pos.y - p.maxY) < 0.7;
+        let sumX = 0, sumZ = 0, weightCount = 0;
+
+        const addOccupant = (ent) => {
+          if (!ent || ent.alive === false || !ent.grounded) return;
+          if (ent.pos.x < p.minX - 0.3 || ent.pos.x > p.maxX + 0.3 ||
+              ent.pos.z < p.minZ - 0.3 || ent.pos.z > p.maxZ + 0.3) return;
+          const surfY = p.maxY + (ent.pos.x - p.x) * Math.sin(wp.tiltZ) - (ent.pos.z - p.z) * Math.sin(wp.tiltX);
+          if (Math.abs(ent.pos.y - surfY) < 1.25) {
+            sumX += THREE.MathUtils.clamp((ent.pos.x - p.x) / (p.w / 2), -1, 1);
+            sumZ += THREE.MathUtils.clamp((ent.pos.z - p.z) / (p.d / 2), -1, 1);
+            weightCount++;
+          }
+        };
+
+        addOccupant(player);
+        if (typeof NetClient !== 'undefined' && NetClient.remotes) {
+          for (const r of NetClient.remotes.values()) addOccupant(r);
+        }
 
         let targetX = 0, targetZ = 0, targetDip = 0;
-        if (onPlate) {
-          const ox = THREE.MathUtils.clamp((player.pos.x - p.x) / (p.w / 2), -1, 1);
-          const oz = THREE.MathUtils.clamp((player.pos.z - p.z) / (p.d / 2), -1, 1);
-          // Positive X offset dips right side down (negative Z rotation); positive Z offset dips front down (positive X rotation)
+        if (weightCount > 0) {
+          const ox = THREE.MathUtils.clamp(sumX / weightCount, -1, 1);
+          const oz = THREE.MathUtils.clamp(sumZ / weightCount, -1, 1);
           targetZ = -ox * 0.24;
           targetX = oz * 0.24;
-          targetDip = -0.32;
+          targetDip = -0.32 * Math.min(2, 1 + (weightCount - 1) * 0.35);
         }
 
         wp.velX += ((targetX - wp.tiltX) * kSpring - wp.velX * damping) * dt;
@@ -271,9 +303,10 @@
         wp.tiltZ += wp.velZ * dt;
         wp.dip += wp.velDip * dt;
 
-        if (wp.baseMaxY === undefined) { wp.baseMaxY = p.maxY; wp.baseMinY = p.minY; }
         p.maxY = wp.baseMaxY + wp.dip;
         p.minY = wp.baseMinY + wp.dip;
+        p.tiltX = wp.tiltX;
+        p.tiltZ = wp.tiltZ;
         wp.mesh.rotation.set(wp.tiltX, 0, wp.tiltZ);
         wp.mesh.position.y = wp.baseY + wp.dip;
       }

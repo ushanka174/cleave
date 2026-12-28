@@ -19,16 +19,25 @@
       leftArm: '#fcd5b5',
       rightArm: '#fcd5b5',
       leftLeg: '#1e293b',
-      rightLeg: '#1e293b'
+      rightLeg: '#1e293b',
+      face: 'smile',
+      hat: 'none',
+      back: 'none'
     };
+    const isSelectableFace = (id) => typeof id === 'string' && typeof FACE_EXPRESSIONS !== 'undefined' && FACE_EXPRESSIONS.some(f => f.id === id);
+    const isValidHat = (id) => typeof id === 'string' && typeof VALID_HATS !== 'undefined' && VALID_HATS.has(id);
+    const isValidBack = (id) => typeof id === 'string' && typeof VALID_BACKS !== 'undefined' && VALID_BACKS.has(id);
     try {
       const savedSkin = JSON.parse(localStorage.getItem('sfoth_custom_skin') || 'null');
       if (savedSkin && typeof savedSkin === 'object') {
-        Object.keys(currentSkin).forEach(k => {
+        ['head','torso','leftArm','rightArm','leftLeg','rightLeg'].forEach(k => {
           if (typeof savedSkin[k] === 'string' && /^#[0-9a-fA-F]{6}$/.test(savedSkin[k])) {
             currentSkin[k] = savedSkin[k].toLowerCase();
           }
         });
+        if (isSelectableFace(savedSkin.face)) currentSkin.face = savedSkin.face;
+        if (isValidHat(savedSkin.hat)) currentSkin.hat = savedSkin.hat;
+        if (isValidBack(savedSkin.back)) currentSkin.back = savedSkin.back;
       }
     } catch (_) {}
 
@@ -41,6 +50,15 @@
         const el = document.getElementById('skin_' + part);
         if (el) el.value = currentSkin[part];
       });
+      document.querySelectorAll('[data-face-id]').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-face-id') === currentSkin.face);
+      });
+      document.querySelectorAll('[data-hat-id]').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-hat-id') === currentSkin.hat);
+      });
+      document.querySelectorAll('[data-back-id]').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-back-id') === currentSkin.back);
+      });
       const sw = document.getElementById('lookSwatch');
       if (sw) sw.style.background = currentSkin.torso;
     }
@@ -52,8 +70,14 @@
           currentSkin[k] = skin[k].toLowerCase();
         }
       });
+      if (isSelectableFace(skin.face)) currentSkin.face = skin.face;
+      if (isValidHat(skin.hat)) currentSkin.hat = skin.hat;
+      if (isValidBack(skin.back)) currentSkin.back = skin.back;
+      if (typeof player !== 'undefined') player.face = currentSkin.face;
       if (playerRig) {
-        playerRig.applyHeadTint(hexToInt(currentSkin.head, 0xfcd5b5));
+        if (playerRig.applyFaceTexture) playerRig.applyFaceTexture(hexToInt(currentSkin.head, 0xfcd5b5), currentSkin.face);
+        else playerRig.applyHeadTint(hexToInt(currentSkin.head, 0xfcd5b5));
+        if (playerRig.applyAccessories) playerRig.applyAccessories(currentSkin.hat, currentSkin.back);
         playerRig.mats.torso.color.setHex(hexToInt(currentSkin.torso, 0xdc2626));
         playerRig.mats.leftArm.color.setHex(hexToInt(currentSkin.leftArm, 0xfcd5b5));
         playerRig.mats.rightArm.color.setHex(hexToInt(currentSkin.rightArm, 0xfcd5b5));
@@ -75,7 +99,10 @@
         leftArm: toHex(look.leftArm),
         rightArm: toHex(look.rightArm),
         leftLeg: toHex(look.leftLeg),
-        rightLeg: toHex(look.rightLeg)
+        rightLeg: toHex(look.rightLeg),
+        face: currentSkin.face,
+        hat: currentSkin.hat,
+        back: currentSkin.back
       }, true);
       const lt = document.getElementById('lookText');
       if (lt) lt.textContent = look.name;
@@ -125,6 +152,30 @@
       else try { localStorage.setItem('sfoth_prefs', JSON.stringify(prefs)); } catch (_) {}
     }
 
+    function refreshAdminTargets() {
+      const sel = document.getElementById('adminTargetSelect');
+      if (!sel || typeof NetClient === 'undefined') return;
+      const prev = sel.value;
+      const remotes = Array.from(NetClient.remotes.values());
+      if (!remotes.length) {
+        if (sel.options.length !== 1 || sel.options[0].value !== '') {
+          sel.innerHTML = '<option value="">No other players</option>';
+        }
+        return;
+      }
+      const sig = remotes.map(r => r.id + ':' + r.name + (r.frozen ? ':F' : '')).join('|');
+      if (sel.dataset.sig === sig) return;
+      sel.dataset.sig = sig;
+      sel.innerHTML = '';
+      remotes.forEach(r => {
+        const opt = document.createElement('option');
+        opt.value = r.id;
+        opt.textContent = r.name + (r.frozen ? ' [Frozen]' : '');
+        sel.appendChild(opt);
+      });
+      if (prev && remotes.some(r => r.id === prev)) sel.value = prev;
+    }
+
     function updateAdminUI() {
       const isAdmin = Boolean(typeof NetClient !== 'undefined' && NetClient.user && NetClient.user.isAdmin);
       const btn = document.getElementById('adminBtn');
@@ -133,6 +184,7 @@
       if (panel && !isAdmin) panel.classList.add('hidden');
       const flyBtn = document.getElementById('adminFlyBtn');
       const godBtn = document.getElementById('adminGodBtn');
+      const invisBtn = document.getElementById('adminInvisBtn');
       if (flyBtn) {
         flyBtn.classList.toggle('active', Boolean(player.flying));
         flyBtn.textContent = player.flying ? 'Fly: ON (G)' : 'Fly: OFF (G)';
@@ -141,6 +193,20 @@
         godBtn.classList.toggle('active', Boolean(player.godMode));
         godBtn.textContent = player.godMode ? 'God: ON' : 'God: OFF';
       }
+      if (invisBtn) {
+        invisBtn.classList.toggle('active', Boolean(player.invisible));
+        invisBtn.textContent = player.invisible ? 'Invis: ON' : 'Invis: OFF';
+      }
+      document.querySelectorAll('[data-admin-speed]').forEach(b => {
+        b.classList.toggle('active', Number(b.getAttribute('data-admin-speed')) === (player.walkSpeed || 16));
+      });
+      document.querySelectorAll('[data-admin-flyspeed]').forEach(b => {
+        b.classList.toggle('active', Number(b.getAttribute('data-admin-flyspeed')) === (player.flySpeed || 56));
+      });
+      document.querySelectorAll('[data-admin-jp]').forEach(b => {
+        b.classList.toggle('active', Number(b.getAttribute('data-admin-jp')) === (player.jumpPower || 50));
+      });
+      refreshAdminTargets();
     }
 
     async function toggleFullscreen() {
@@ -168,7 +234,6 @@
       const loggedOutBox = document.getElementById('authLoggedOut');
       const loggedInBox = document.getElementById('authLoggedIn');
       const accBtnText = document.getElementById('accountBtnText');
-      const nameInput = document.getElementById('playerNameInput');
 
       if (typeof updateAdminUI === 'function') updateAdminUI();
       if (u) {
@@ -181,12 +246,10 @@
         setT('accKos', u.kos || 0);
         setT('accDeaths', u.deaths || 0);
         setT('accBestStreak', u.bestStreak || 0);
-        if (nameInput) { nameInput.value = u.username; nameInput.disabled = true; }
       } else {
         if (loggedOutBox) loggedOutBox.classList.remove('hidden');
         if (loggedInBox) loggedInBox.classList.add('hidden');
         if (accBtnText) accBtnText.textContent = 'Account / Skin';
-        if (nameInput) { nameInput.disabled = false; }
       }
     }
 
@@ -238,7 +301,7 @@
         left.className = 'flex items-center gap-1.5 min-w-0';
         const sw = document.createElement('span');
         sw.className = 'w-2.5 h-2.5 rounded-[2px] border border-black/50 shrink-0';
-        sw.style.background = row.torso || '#dc2626';
+        sw.style.background = (typeof row.torso === 'string' && /^#[0-9a-fA-F]{6}$/.test(row.torso)) ? row.torso : '#dc2626';
         const nm = document.createElement('span');
         nm.className = 'truncate max-w-[115px]';
         nm.textContent = `${i + 1}. ${isGlobal ? row.username : row.name}`;
@@ -255,7 +318,7 @@
     }
 
     function respawnPlayer(wasKO = false, fromServer = false, spawn = null) {
-      if (!fromServer && typeof NetClient !== 'undefined' && NetClient.connected && player.hp <= 0) {
+      if (!fromServer && typeof NetClient !== 'undefined' && NetClient.connected) {
         NetClient.sendRespawn();
         return;
       }
@@ -264,10 +327,13 @@
       } else {
         player.pos.copy(ARENA_SPAWN);
       }
+      const nextYaw = (spawn && Number.isFinite(spawn.yaw)) ? spawn.yaw : 0;
       player.vel.set(0, 0, 0);
       player.lungeVelX = 0; player.lungeVelZ = 0;
-      player.yaw = 0; player.targetYaw = 0; player.turnBank = 0;
+      player.yaw = nextYaw; player.targetYaw = nextYaw; player.turnBank = 0;
       player.hp = player.maxHp;
+      player.alive = true;
+      player.voidReported = false;
       player.attackType = null; player.emote = null; player.climbing = false;
       if (wasKO) player.streak = 0;
       updateHpHud();
@@ -277,7 +343,7 @@
       camState.lookAhead.set(0, 0, 0);
       camState.collisionDist = camState.targetDist;
       camState.trauma = 0;
-      spawnParticles(ARENA_SPAWN.clone().add(new THREE.Vector3(0, 2, 0)), 0xfde047, 10, 7);
+      spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 2, 0)), 0xfde047, 10, 7);
     }
 
     function toggleSwordEquip(forceState) {
@@ -299,20 +365,20 @@
       if (tSlash) {
         tSlash.style.opacity = next ? '1' : '0.4';
       }
+      if (typeof NetClient !== 'undefined' && NetClient.connected) NetClient.sendStateNow();
       showToast(next ? 'Sword Equipped' : 'Sword Unequipped');
     }
 
     function triggerPlayerAttack() {
       AudioFX.unlock();
-      if (!player.swordEquipped || player.climbing) return;
+      if (player.alive === false || !player.swordEquipped || player.climbing) return;
       if (player.attackCooldown > 0) return;
       const now = performance.now();
-      const isDouble = (now - player.lastClickTime) < 420;
+      const isDouble = (now - player.lastClickTime) < 440;
       player.lastClickTime = now;
       player.emote = null;
       updateEmoteButtons();
       // Alternate forehand (0) and backhand (1) cuts within a 0.95s combo window.
-      // Every swing, lunges included, refreshes the window; a lunge leaves the combo step alone.
       if (!isDouble) {
         player.comboStep = (now - player.lastSlashTime) < 950 ? (player.comboStep + 1) % 2 : 0;
       }
@@ -321,10 +387,8 @@
       player.attackTimer = 0;
       player.swingVfxFired = false;
       player.sparkVfxFired = false;
-      player.attackCooldown = isDouble ? 0.44 : 0.32;
-      player.attackHitDone = false;
+      player.attackCooldown = isDouble ? COMBAT.LUNGE_COOLDOWN_S : COMBAT.SLASH_COOLDOWN_S;
       if (isDouble) {
-        // Classic SFOTH lunge forward impulse + grounded dust puff + gentle capped camera micro-kick
         player.lungeVelX = Math.sin(player.yaw) * 18;
         player.lungeVelZ = Math.cos(player.yaw) * 18;
         if (player.grounded) spawnGroundDust(player.pos, player.yaw);
@@ -340,6 +404,7 @@
 
     function triggerEmote(name) {
       AudioFX.unlock();
+      if (player.alive === false) return;
       if (player.emote === name && name !== 'flip') { player.emote = null; updateEmoteButtons(); return; }
       player.attackType = null; player.attackTimer = 0;
       player.swingVfxFired = false; player.sparkVfxFired = false;
@@ -372,7 +437,6 @@
         accum -= FIXED_DT;
       }
       updateSFOTHMechanisms(dt);
-      updateDummies(dt);
       if (typeof NetClient !== 'undefined') NetClient.update(dt);
       // Keep the directional shadow camera locked around the player so shadows stay crisp everywhere on SFOTH
       if (sunRef) {
@@ -456,9 +520,17 @@
           updateAdminUI();
           showToast(player.flying ? 'Fly ON (Space up / Shift down)' : 'Fly OFF');
         }
+        else if (e.code === 'Escape') {
+          const accModal = document.getElementById('accountModal');
+          if (accModal && !accModal.classList.contains('hidden')) accModal.classList.add('hidden');
+        }
         else if (e.code === 'Enter') {
+          const accModal = document.getElementById('accountModal');
+          if (accModal && !accModal.classList.contains('hidden')) return;
           const cb = document.getElementById('chatBox');
           const ci = document.getElementById('chatInput');
+          const lbP = document.getElementById('lbPanel');
+          if (lbP) lbP.classList.add('hidden');
           if (cb && ci) {
             cb.classList.remove('hidden');
             ci.focus();
@@ -484,7 +556,8 @@
         if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) moved = true;
         camState.lastX = e.clientX; camState.lastY = e.clientY;
         camState.yaw -= dx * 0.007;
-        camState.pitch = THREE.MathUtils.clamp(camState.pitch + dy * 0.006, 0.08, 1.34);
+        const minPitch = player.flying ? -1.25 : 0.08;
+        camState.pitch = THREE.MathUtils.clamp(camState.pitch + dy * 0.006, minPitch, 1.34);
       });
       const endDrag = (e) => {
         if (e.pointerId !== activePointerId) return;
@@ -499,9 +572,12 @@
         activePointerId = null;
       });
       canvas.addEventListener('contextmenu', e => e.preventDefault());
+      let camPrefTimer = null;
       canvas.addEventListener('wheel', e => {
         e.preventDefault();
         camState.targetDist = THREE.MathUtils.clamp(camState.targetDist + e.deltaY * 0.016, 7, 36);
+        clearTimeout(camPrefTimer);
+        camPrefTimer = setTimeout(saveCurrentPrefs, 450);
       }, { passive: false });
 
       document.getElementById('attackBtn').addEventListener('click', () => toggleSwordEquip());
@@ -518,7 +594,10 @@
         document.getElementById('soundOffIcon').classList.toggle('hidden', !AudioFX.muted);
         saveCurrentPrefs();
       });
-      document.getElementById('helpBtn').addEventListener('click', () => document.getElementById('helpPanel').classList.toggle('hidden'));
+      document.getElementById('helpBtn').addEventListener('click', () => {
+        const ap = document.getElementById('adminPanel'); if (ap) ap.classList.add('hidden');
+        document.getElementById('helpPanel').classList.toggle('hidden');
+      });
       document.getElementById('closeHelpBtn').addEventListener('click', () => document.getElementById('helpPanel').classList.add('hidden'));
       document.getElementById('lookBtn').addEventListener('click', () => {
         lookIdx = (lookIdx + 1) % LOOKS.length;
@@ -526,7 +605,8 @@
         if (typeof NetClient !== 'undefined') NetClient.saveSkin(currentSkin).catch(() => {});
       });
       document.getElementById('resetScoreBtn').addEventListener('click', () => {
-        player.kos = 0; player.streak = 0; updateHpHud(); respawnPlayer(false); showToast('Arena Reset');
+        respawnPlayer(false);
+        showToast('Position Reset');
       });
 
       // Analog Joystick
@@ -577,6 +657,7 @@
       const chatInput = document.getElementById('chatInput');
       if (chatToggle && chatBox) {
         chatToggle.addEventListener('click', () => {
+          const lbP = document.getElementById('lbPanel'); if (lbP) lbP.classList.add('hidden');
           chatBox.classList.toggle('hidden');
           if (!chatBox.classList.contains('hidden') && chatInput) chatInput.focus();
         });
@@ -601,6 +682,7 @@
       const adminBtn = document.getElementById('adminBtn');
       const adminPanel = document.getElementById('adminPanel');
       if (adminBtn && adminPanel) adminBtn.addEventListener('click', () => {
+        const hp = document.getElementById('helpPanel'); if (hp) hp.classList.add('hidden');
         adminPanel.classList.toggle('hidden');
         updateAdminUI();
       });
@@ -609,7 +691,7 @@
         player.flying = !player.flying;
         NetClient.send({ t: 'admin_cmd', cmd: 'fly', value: player.flying });
         updateAdminUI();
-        showToast(player.flying ? 'Fly ON (Space up / Shift down)' : 'Fly OFF');
+        showToast(player.flying ? 'Fly ON (WASD aim · Space/Shift)' : 'Fly OFF');
       });
       const godBtn = document.getElementById('adminGodBtn');
       if (godBtn) godBtn.addEventListener('click', () => {
@@ -617,6 +699,13 @@
         NetClient.send({ t: 'admin_cmd', cmd: 'god', value: player.godMode });
         updateAdminUI();
         showToast(player.godMode ? 'God Mode ON' : 'God Mode OFF');
+      });
+      const invisBtn = document.getElementById('adminInvisBtn');
+      if (invisBtn) invisBtn.addEventListener('click', () => {
+        player.invisible = !player.invisible;
+        NetClient.send({ t: 'admin_cmd', cmd: 'invis', value: player.invisible });
+        updateAdminUI();
+        showToast(player.invisible ? 'Invisible ON' : 'Invisible OFF');
       });
       const healBtn = document.getElementById('adminHealBtn');
       if (healBtn) healBtn.addEventListener('click', () => {
@@ -630,9 +719,67 @@
           const spd = Number(b.getAttribute('data-admin-speed')) || 16;
           player.walkSpeed = spd;
           NetClient.send({ t: 'admin_cmd', cmd: 'speed', value: spd });
+          updateAdminUI();
           showToast('WalkSpeed: ' + spd);
         });
       });
+      document.querySelectorAll('[data-admin-flyspeed]').forEach(b => {
+        b.addEventListener('click', () => {
+          const spd = Number(b.getAttribute('data-admin-flyspeed')) || 56;
+          player.flySpeed = spd;
+          NetClient.send({ t: 'admin_cmd', cmd: 'flySpeed', value: spd });
+          updateAdminUI();
+          showToast('FlySpeed: ' + spd);
+        });
+      });
+      document.querySelectorAll('[data-admin-jp]').forEach(b => {
+        b.addEventListener('click', () => {
+          const jp = Number(b.getAttribute('data-admin-jp')) || 50;
+          player.jumpPower = jp;
+          NetClient.send({ t: 'admin_cmd', cmd: 'jumpPower', value: jp });
+          updateAdminUI();
+          showToast('JumpPower: ' + jp);
+        });
+      });
+
+      const getAdminTarget = () => {
+        const sel = document.getElementById('adminTargetSelect');
+        const id = sel ? sel.value : '';
+        if (!id) { showToast('Pick a target player'); return null; }
+        return id;
+      };
+      const bindTargetBtn = (elId, cmd) => {
+        const el = document.getElementById(elId);
+        if (!el) return;
+        el.addEventListener('click', () => {
+          const targetId = getAdminTarget();
+          if (!targetId) return;
+          NetClient.send({ t: 'admin_cmd', cmd, targetId });
+        });
+      };
+      bindTargetBtn('adminTpBtn', 'tp');
+      bindTargetBtn('adminBringBtn', 'bring');
+      bindTargetBtn('adminFreezeBtn', 'freeze');
+      bindTargetBtn('adminSmiteBtn', 'smite');
+      bindTargetBtn('adminKillBtn', 'kill');
+      bindTargetBtn('adminKickBtn', 'kick');
+
+      const healAllBtn = document.getElementById('adminHealAllBtn');
+      if (healAllBtn) healAllBtn.addEventListener('click', () => NetClient.send({ t: 'admin_cmd', cmd: 'healAll' }));
+      const bringAllBtn = document.getElementById('adminBringAllBtn');
+      if (bringAllBtn) bringAllBtn.addEventListener('click', () => NetClient.send({ t: 'admin_cmd', cmd: 'bringAll' }));
+
+      const annForm = document.getElementById('adminAnnounceForm');
+      const annInput = document.getElementById('adminAnnounceInput');
+      if (annForm && annInput) {
+        annForm.addEventListener('submit', e => {
+          e.preventDefault();
+          const text = annInput.value.trim();
+          if (text) NetClient.send({ t: 'admin_cmd', cmd: 'announce', text });
+          annInput.value = '';
+          annInput.blur();
+        });
+      }
 
       // Leaderboard tabs
       const tabAll = document.getElementById('lbTabAll');
@@ -640,17 +787,11 @@
       if (tabAll) tabAll.addEventListener('click', () => {
         lbMode = 'alltime';
         if (typeof NetClient !== 'undefined') NetClient.fetchGlobalLeaderboard();
-        try { const lp = JSON.parse(localStorage.getItem('sfoth_prefs') || 'null'); if (lp) applySavedPrefs(lp); } catch (_) {}
-      updateAccountUI();
-      updateAdminUI();
-      updateLeaderboardUI();
+        updateLeaderboardUI();
       });
       if (tabLive) tabLive.addEventListener('click', () => {
         lbMode = 'live';
-        try { const lp = JSON.parse(localStorage.getItem('sfoth_prefs') || 'null'); if (lp) applySavedPrefs(lp); } catch (_) {}
-      updateAccountUI();
-      updateAdminUI();
-      updateLeaderboardUI();
+        updateLeaderboardUI();
       });
 
       // Account & Skin Studio Modal
@@ -736,6 +877,29 @@
         });
       });
 
+      // Face expression, hat & back accessory pickers inside Skin Studio
+      const buildPickerButtons = (hostId, list, attr, field) => {
+        const host = document.getElementById(hostId);
+        if (!host || !Array.isArray(list)) return;
+        host.innerHTML = '';
+        list.forEach(item => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'hud-btn !min-h-[26px] !px-1 !text-[10px]';
+          b.setAttribute(attr, item.id);
+          b.textContent = item.label;
+          b.addEventListener('click', () => {
+            currentSkin[field] = item.id;
+            applyCustomSkin(currentSkin, true);
+          });
+          host.appendChild(b);
+        });
+      };
+      if (typeof FACE_EXPRESSIONS !== 'undefined') buildPickerButtons('facePicker', FACE_EXPRESSIONS, 'data-face-id', 'face');
+      if (typeof HAT_ACCESSORIES !== 'undefined') buildPickerButtons('hatPicker', HAT_ACCESSORIES, 'data-hat-id', 'hat');
+      if (typeof BACK_ACCESSORIES !== 'undefined') buildPickerButtons('backPicker', BACK_ACCESSORIES, 'data-back-id', 'back');
+      syncSkinPickers();
+
       const saveSkinBtn = document.getElementById('saveSkinBtn');
       const skinStatus = document.getElementById('skinStatus');
       if (saveSkinBtn) saveSkinBtn.addEventListener('click', async () => {
@@ -759,22 +923,13 @@
       const lbPanel = document.getElementById('lbPanel');
       if (lbBtn && lbPanel) {
         lbBtn.addEventListener('click', () => {
+          const cb = document.getElementById('chatBox'); if (cb) cb.classList.add('hidden');
           lbPanel.classList.toggle('hidden');
-          try { const lp = JSON.parse(localStorage.getItem('sfoth_prefs') || 'null'); if (lp) applySavedPrefs(lp); } catch (_) {}
-      updateAccountUI();
-      updateAdminUI();
-      updateLeaderboardUI();
+          updateLeaderboardUI();
         });
       }
 
-      // Name & Server URL settings
-      const nameInput = document.getElementById('playerNameInput');
-      if (nameInput) {
-        nameInput.value = NetClient.getPlayerName();
-        nameInput.addEventListener('change', () => {
-          nameInput.value = NetClient.setPlayerName(nameInput.value);
-        });
-      }
+      // Server URL settings
       const srvInput = document.getElementById('serverUrlInput');
       const srvConnectBtn = document.getElementById('serverConnectBtn');
       if (srvInput) {

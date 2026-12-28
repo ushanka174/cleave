@@ -34,9 +34,19 @@
     </button>
   </div>
 
-  <!-- Players Online Popover -->
-  <div id="lbPanel" class="hidden fixed top-14 left-3 z-30 hud-panel p-3 w-56 space-y-2">
-    <div class="font-extrabold uppercase tracking-wider text-[10px] text-[#98a2b3] border-b border-[#303742] pb-1">Players Online</div>
+  <!-- Players Online & Leaderboard Popover -->
+  <div id="lbPanel" class="hidden fixed top-14 left-3 z-30 hud-panel p-3 w-60 space-y-2">
+    <div class="flex items-center justify-between border-b border-[#303742] pb-1.5">
+      <div class="flex gap-1">
+        <button id="lbTabLive" class="px-2 py-0.5 rounded-[3px] text-[10px] font-extrabold uppercase bg-[#12161b] text-[#98a2b3] cursor-pointer active">Live</button>
+        <button id="lbTabAll" class="px-2 py-0.5 rounded-[3px] text-[10px] font-extrabold uppercase bg-[#12161b] text-[#98a2b3] cursor-pointer">All-Time</button>
+      </div>
+      <div class="flex items-center gap-2 text-[10px] font-extrabold tabular-nums text-[#d0d5dd]">
+        <span class="text-[#f5cd30]" id="scoreText">0</span>
+        <span title="KOs"><span class="text-[#98a2b3]">KO</span> <span id="koText">0</span></span>
+        <span title="Streak"><span class="text-[#98a2b3]">ST</span> <span id="streakText">0</span></span>
+      </div>
+    </div>
     <div id="lbList" class="space-y-1 max-h-56 overflow-y-auto"></div>
   </div>
 
@@ -125,23 +135,70 @@
   </div>
 
   <!-- Admin Powers Panel (visible only to verified accounts in ADMIN_USERNAMES) -->
-  <div id="adminPanel" class="hidden fixed top-14 right-3 z-30 hud-panel p-3 w-56 space-y-2 text-[12px]">
+  <div id="adminPanel" class="hidden fixed top-14 right-3 z-30 hud-panel p-3 w-64 space-y-2.5 text-[11px] max-h-[82vh] overflow-y-auto">
     <div class="font-extrabold uppercase tracking-wider text-[10px] text-[#f5cd30] border-b border-[#303742] pb-1">★ Admin Powers</div>
+
     <div class="grid grid-cols-2 gap-1.5">
       <button id="adminFlyBtn" class="hud-btn !min-h-[30px] !text-[11px]">Fly: OFF (G)</button>
       <button id="adminGodBtn" class="hud-btn !min-h-[30px] !text-[11px]">God: OFF</button>
+      <button id="adminInvisBtn" class="hud-btn !min-h-[30px] !text-[11px]">Invis: OFF</button>
+      <button id="adminHealBtn" class="hud-btn !min-h-[30px] !text-[11px]">Heal 100 HP</button>
     </div>
-    <button id="adminHealBtn" class="hud-btn w-full !min-h-[28px] !text-[11px]">Heal 100 HP</button>
+
     <div class="space-y-1">
       <div class="text-[10px] text-[#98a2b3] font-bold uppercase">WalkSpeed</div>
       <div class="flex gap-1">
-        <button data-admin-speed="16" class="hud-btn flex-1 !min-h-[26px] !text-[10px]">16</button>
-        <button data-admin-speed="32" class="hud-btn flex-1 !min-h-[26px] !text-[10px]">32</button>
-        <button data-admin-speed="56" class="hud-btn flex-1 !min-h-[26px] !text-[10px]">56</button>
+        <button data-admin-speed="16" class="hud-btn flex-1 !min-h-[25px] !px-1 !text-[10px]">16</button>
+        <button data-admin-speed="32" class="hud-btn flex-1 !min-h-[25px] !px-1 !text-[10px]">32</button>
+        <button data-admin-speed="56" class="hud-btn flex-1 !min-h-[25px] !px-1 !text-[10px]">56</button>
+        <button data-admin-speed="90" class="hud-btn flex-1 !min-h-[25px] !px-1 !text-[10px]">90</button>
       </div>
     </div>
+
+    <div class="space-y-1">
+      <div class="text-[10px] text-[#98a2b3] font-bold uppercase">FlySpeed</div>
+      <div class="flex gap-1">
+        <button data-admin-flyspeed="40" class="hud-btn flex-1 !min-h-[25px] !px-1 !text-[10px]">40</button>
+        <button data-admin-flyspeed="80" class="hud-btn flex-1 !min-h-[25px] !px-1 !text-[10px]">80</button>
+        <button data-admin-flyspeed="140" class="hud-btn flex-1 !min-h-[25px] !px-1 !text-[10px]">140</button>
+      </div>
+    </div>
+
+    <div class="space-y-1">
+      <div class="text-[10px] text-[#98a2b3] font-bold uppercase">JumpPower</div>
+      <div class="flex gap-1">
+        <button data-admin-jp="50" class="hud-btn flex-1 !min-h-[25px] !px-1 !text-[10px]">50</button>
+        <button data-admin-jp="85" class="hud-btn flex-1 !min-h-[25px] !px-1 !text-[10px]">85</button>
+        <button data-admin-jp="130" class="hud-btn flex-1 !min-h-[25px] !px-1 !text-[10px]">130</button>
+      </div>
+    </div>
+
+    <div class="space-y-1.5 border-t border-[#303742] pt-2">
+      <div class="text-[10px] text-[#98a2b3] font-bold uppercase">Target Player</div>
+      <select id="adminTargetSelect" class="w-full rounded-[4px] bg-[#12161b] border border-[#303742] px-2 py-1 text-[11px] text-white outline-none focus:border-[#f5cd30]">
+        <option value="">No other players</option>
+      </select>
+      <div class="grid grid-cols-3 gap-1">
+        <button id="adminTpBtn" class="hud-btn !min-h-[26px] !px-1 !text-[10px]">TP To</button>
+        <button id="adminBringBtn" class="hud-btn !min-h-[26px] !px-1 !text-[10px]">Bring</button>
+        <button id="adminFreezeBtn" class="hud-btn !min-h-[26px] !px-1 !text-[10px]">Freeze</button>
+        <button id="adminSmiteBtn" class="hud-btn !min-h-[26px] !px-1 !text-[10px]">Smite</button>
+        <button id="adminKillBtn" class="hud-btn !min-h-[26px] !px-1 !text-[10px]">Kill</button>
+        <button id="adminKickBtn" class="hud-btn !min-h-[26px] !px-1 !text-[10px] text-[#fca5a5]">Kick</button>
+      </div>
+      <div class="grid grid-cols-2 gap-1">
+        <button id="adminHealAllBtn" class="hud-btn !min-h-[26px] !px-1 !text-[10px]">Heal All</button>
+        <button id="adminBringAllBtn" class="hud-btn !min-h-[26px] !px-1 !text-[10px]">Bring All</button>
+      </div>
+    </div>
+
+    <form id="adminAnnounceForm" class="flex gap-1 border-t border-[#303742] pt-2">
+      <input id="adminAnnounceInput" maxlength="100" class="flex-1 min-w-0 rounded-[4px] bg-[#12161b] border border-[#303742] px-2 py-1 text-[11px] text-white outline-none focus:border-[#f5cd30]" placeholder="Announce..." autocomplete="off" />
+      <button type="submit" class="hud-btn active !min-h-[28px] !px-2 !text-[10px]">Send</button>
+    </form>
+
     <div class="text-[10px] text-[#98a2b3] leading-snug pt-1 border-t border-[#303742]">
-      Chat: <span class="text-white">/tp /kick /smite /announce</span>
+      <span class="text-white font-bold">Fly:</span> WASD toward camera · Space up · Shift/Ctrl/C down
     </div>
   </div>
 
@@ -156,14 +213,14 @@
 
   <!-- Account & Skin Studio Modal -->
   <div id="accountModal" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-black/55 p-4">
-    <div class="hud-panel w-full max-w-sm p-4 space-y-3 text-[13px]">
+    <div class="hud-panel w-full max-w-sm p-4 space-y-3 text-[13px] max-h-[88vh] overflow-y-auto">
       <div class="flex items-center justify-between border-b border-[#303742] pb-2">
         <span class="font-extrabold tracking-wide uppercase text-[11px] text-[#f5cd30]">Account &amp; Skin Studio</span>
         <button id="closeAccountBtn" class="text-[#98a2b3] hover:text-white font-bold text-lg leading-none px-1">&times;</button>
       </div>
       <div class="flex gap-1.5">
         <button id="tabAccount" class="flex-1 py-1.5 rounded-[4px] text-[11px] font-extrabold uppercase cursor-pointer bg-[#12161b] text-[#98a2b3] modal-tab active">Account</button>
-        <button id="tabSkin" class="flex-1 py-1.5 rounded-[4px] text-[11px] font-extrabold uppercase cursor-pointer bg-[#12161b] text-[#98a2b3] modal-tab">Skin Colors</button>
+        <button id="tabSkin" class="flex-1 py-1.5 rounded-[4px] text-[11px] font-extrabold uppercase cursor-pointer bg-[#12161b] text-[#98a2b3] modal-tab">Skin &amp; Style</button>
       </div>
 
       <!-- Account Pane -->
@@ -212,6 +269,18 @@
           <label class="flex items-center justify-between bg-[#12161b] border border-[#303742] rounded-[4px] px-2 py-1"><span>Right Arm</span><input id="skin_rightArm" type="color" class="w-6 h-6 bg-transparent border-0 cursor-pointer" /></label>
           <label class="flex items-center justify-between bg-[#12161b] border border-[#303742] rounded-[4px] px-2 py-1"><span>Left Leg</span><input id="skin_leftLeg" type="color" class="w-6 h-6 bg-transparent border-0 cursor-pointer" /></label>
           <label class="flex items-center justify-between bg-[#12161b] border border-[#303742] rounded-[4px] px-2 py-1"><span>Right Leg</span><input id="skin_rightLeg" type="color" class="w-6 h-6 bg-transparent border-0 cursor-pointer" /></label>
+        </div>
+        <div class="space-y-1.5 border-t border-[#303742] pt-2">
+          <div class="text-[10px] font-extrabold uppercase tracking-wider text-[#98a2b3]">Face Expression</div>
+          <div id="facePicker" class="grid grid-cols-5 gap-1"></div>
+        </div>
+        <div class="space-y-1.5 border-t border-[#303742] pt-2">
+          <div class="text-[10px] font-extrabold uppercase tracking-wider text-[#98a2b3]">Hat / Headgear</div>
+          <div id="hatPicker" class="grid grid-cols-5 gap-1"></div>
+        </div>
+        <div class="space-y-1.5 border-t border-[#303742] pt-2">
+          <div class="text-[10px] font-extrabold uppercase tracking-wider text-[#98a2b3]">Back Accessory</div>
+          <div id="backPicker" class="grid grid-cols-4 gap-1"></div>
         </div>
         <button id="saveSkinBtn" class="hud-btn active w-full !min-h-[34px] !text-[12px]">Save Skin</button>
         <div id="skinStatus" class="text-[11px] text-[#98a2b3] text-center min-h-[16px]"></div>

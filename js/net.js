@@ -135,7 +135,8 @@ const NetClient = {
     try { if (this.token) await this.apiFetch('/api/logout', { method: 'POST' }); } catch (_) {}
     this.saveToken(null);
     this.user = null;
-    player.flying = false; player.godMode = false; player.walkSpeed = 16;
+    player.flying = false; player.godMode = false; player.invisible = false; player.frozen = false;
+    player.walkSpeed = 16; player.flySpeed = 56; player.jumpPower = 50;
     if (typeof updateAdminUI === 'function') updateAdminUI();
     if (this.connected) this.send({ t: 'logout', name: this.getPlayerName() });
     updateAccountUI();
@@ -146,6 +147,7 @@ const NetClient = {
     try { localStorage.setItem('sfoth_custom_skin', JSON.stringify(skin)); } catch (_) {}
     if (this.connected) {
       this.send({ t: 'skin', skin });
+      return Boolean(this.token && this.user);
     }
     if (this.token && this.getApiBase()) {
       const data = await this.apiFetch('/api/skin', {
@@ -283,8 +285,15 @@ const NetClient = {
       try { this.ws.onclose = null; this.ws.close(); } catch (_) {}
       this.ws = null;
     }
+    const prevBase = this.getApiBase();
     const url = overrideUrl !== undefined ? this.normalizeWsUrl(overrideUrl) : this.resolveServerUrl();
     this.serverUrl = url;
+    const nextBase = this.getApiBase();
+    if (overrideUrl !== undefined && prevBase && nextBase && prevBase !== nextBase) {
+      // Clear stale account token when switching to a different server
+      this.saveToken(null);
+      this.user = null;
+    }
     this.loadToken();
     if (!url) {
       this.connected = false;
@@ -326,11 +335,19 @@ const NetClient = {
       this.handleMessage(msg);
     };
 
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
       this.connected = false;
       this.myId = null;
+      player.alive = true;
       clearInterval(this.pingTimer);
       this.clearRemotes();
+      if (ev && (ev.code === 4000 || ev.code === 4001)) {
+        // Kicked by admin or replaced by another tab — do not auto-reconnect loop
+        this.manualOffline = true;
+        this.setStatus('Solo', 'offline');
+        if (ev.reason) showToast(ev.reason);
+        return;
+      }
       if (!this.manualOffline) {
         this.setStatus('Solo (retrying)', 'offline');
         this.reconnectTimer = setTimeout(() => this.connect(this.serverUrl), 4000);
@@ -362,6 +379,7 @@ const NetClient = {
   clearRemotes() {
     for (const r of this.remotes.values()) {
       if (r.rig && r.rig.root) scene.remove(r.rig.root);
+      if (r.rig && r.rig.dispose) r.rig.dispose();
       if (r.labelEl) r.labelEl.remove();
     }
     for (const [k, b] of this.chatBubbles) { if (k !== 'self') { b.el.remove(); this.chatBubbles.delete(k); } }
@@ -370,13 +388,22 @@ const NetClient = {
 
   skinToRigLook(skin) {
     const parse = (h, def) => (typeof h === 'string' && /^#[0-9a-fA-F]{6}$/.test(h)) ? parseInt(h.slice(1), 16) : def;
+    const rawFace = skin && typeof skin.face === 'string' ? skin.face.toLowerCase() : 'smile';
+    const face = (typeof FACE_EXPRESSIONS !== 'undefined' && FACE_EXPRESSIONS.some(f => f.id === rawFace)) ? rawFace : 'smile';
+    const rawHat = skin && typeof skin.hat === 'string' ? skin.hat.toLowerCase() : 'none';
+    const hat = (typeof VALID_HATS !== 'undefined' && VALID_HATS.has(rawHat)) ? rawHat : 'none';
+    const rawBack = skin && typeof skin.back === 'string' ? skin.back.toLowerCase() : 'none';
+    const back = (typeof VALID_BACKS !== 'undefined' && VALID_BACKS.has(rawBack)) ? rawBack : 'none';
     return {
       head: parse(skin && skin.head, 0xfcd5b5),
       torso: parse(skin && skin.torso, 0xdc2626),
       leftArm: parse(skin && skin.leftArm, 0xfcd5b5),
       rightArm: parse(skin && skin.rightArm, 0xfcd5b5),
       leftLeg: parse(skin && skin.leftLeg, 0x1e293b),
-      rightLeg: parse(skin && skin.rightLeg, 0x1e293b)
+      rightLeg: parse(skin && skin.rightLeg, 0x1e293b),
+      face,
+      hat,
+      back
     };
   },
 
@@ -413,6 +440,9 @@ const NetClient = {
       alive: p.alive !== false,
       grounded: p.grounded !== false,
       climbing: Boolean(p.climbing),
+      flying: Boolean(p.flying),
+      invisible: Boolean(p.invisible),
+      frozen: Boolean(p.frozen),
       swordEquipped: p.swordEquipped !== false,
       emote: p.emote || null,
       emoteTimer: 0,
@@ -427,7 +457,9 @@ const NetClient = {
       turnBank: 0,
       squash: 1,
       landDip: 0,
-      hitFlash: 0
+      hitFlash: 0,
+      face: look.face,
+      blinkOffset: Math.random() * 4.2
     };
     this.remotes.set(p.id, r);
     this.setStatus('Online', 'online');
@@ -437,6 +469,7 @@ const NetClient = {
     const r = this.remotes.get(id);
     if (!r) return;
     scene.remove(r.rig.root);
+    if (r.rig && r.rig.dispose) r.rig.dispose();
     if (r.labelEl) r.labelEl.remove();
     const b = this.chatBubbles.get(id); if (b) { b.el.remove(); this.chatBubbles.delete(id); }
     this.remotes.delete(id);
@@ -448,7 +481,10 @@ const NetClient = {
     if (key === r.skinKey) return;
     r.skinKey = key;
     const look = this.skinToRigLook(skin);
-    r.rig.applyHeadTint(look.head);
+    r.face = look.face;
+    if (r.rig.applyFaceTexture) r.rig.applyFaceTexture(look.head, look.face);
+    else r.rig.applyHeadTint(look.head);
+    if (r.rig.applyAccessories) r.rig.applyAccessories(look.hat, look.back);
     r.rig.mats.torso.color.setHex(look.torso);
     r.rig.mats.leftArm.color.setHex(look.leftArm);
     r.rig.mats.rightArm.color.setHex(look.rightArm);
@@ -473,6 +509,7 @@ const NetClient = {
           player.yaw = msg.self.yaw || 0;
           player.targetYaw = player.yaw;
           player.hp = msg.self.hp ?? 100;
+          player.alive = msg.self.alive !== false;
           updateHpHud();
         }
         this.setStatus('Online', 'online');
@@ -544,26 +581,39 @@ const NetClient = {
           r.alive = p.alive !== false;
           r.grounded = p.grounded !== false;
           r.climbing = Boolean(p.climbing);
+          r.flying = Boolean(p.flying);
+          r.invisible = Boolean(p.invisible);
+          r.frozen = Boolean(p.frozen);
           r.swordEquipped = p.swordEquipped !== false;
           r.rig.swordPivot.visible = r.swordEquipped;
-          r.rig.root.visible = r.alive;
+          r.rig.root.visible = r.alive && !r.invisible;
           r.emote = p.emote || null;
           if (p.skin) this.applyRemoteSkin(r, p.skin);
         }
         for (const id of Array.from(this.remotes.keys())) {
           if (!seen.has(id)) this.removeRemote(id);
         }
+        if (typeof refreshAdminTargets === 'function') refreshAdminTargets();
         break;
       }
       case 'attack': {
         const r = this.remotes.get(msg.id);
-        if (!r || !r.alive) break;
+        if (!r || !r.alive || !r.swordEquipped) break;
         r.attackType = msg.kind === 'lunge' ? 'lunge' : 'slash';
         r.comboStep = msg.comboStep || 0;
         r.attackTimer = 0;
         r.swingVfxFired = false;
         r.sparkVfxFired = false;
         if (typeof msg.yaw === 'number') r.targetYaw = msg.yaw;
+        break;
+      }
+      case 'correct': {
+        if (Number.isFinite(msg.x) && Number.isFinite(msg.y) && Number.isFinite(msg.z)) {
+          player.pos.set(msg.x, msg.y, msg.z);
+          player.vel.set(msg.vx || 0, msg.vy || 0, msg.vz || 0);
+          player.lungeVelX = 0;
+          player.lungeVelZ = 0;
+        }
         break;
       }
       case 'hit': {
@@ -592,7 +642,13 @@ const NetClient = {
       case 'ko': {
         if (msg.victimId === this.myId) {
           player.hp = 0;
+          player.alive = false;
           player.streak = 0;
+          player.attackType = null;
+          player.emote = null;
+          player.vel.set(0, 0, 0);
+          player.lungeVelX = 0;
+          player.lungeVelZ = 0;
           updateHpHud();
           updateScoreHud();
           showToast(msg.killerName ? `KO'd by ${msg.killerName}` : 'Fell off the Heights!');
@@ -654,7 +710,11 @@ const NetClient = {
       case 'admin_state': {
         if (msg.flying !== undefined) player.flying = Boolean(msg.flying);
         if (msg.godMode !== undefined) player.godMode = Boolean(msg.godMode);
+        if (msg.invisible !== undefined) player.invisible = Boolean(msg.invisible);
+        if (msg.frozen !== undefined) player.frozen = Boolean(msg.frozen);
         if (msg.walkSpeed !== undefined) player.walkSpeed = Number(msg.walkSpeed) || 16;
+        if (msg.flySpeed !== undefined) player.flySpeed = Number(msg.flySpeed) || 56;
+        if (msg.jumpPower !== undefined) player.jumpPower = Number(msg.jumpPower) || 50;
         if (typeof updateAdminUI === 'function') updateAdminUI();
         break;
       }
@@ -713,7 +773,7 @@ const NetClient = {
       animateEntityRig(r, r.rig, dt);
 
       if (r.labelEl) {
-        if (!r.alive || !camera) {
+        if (!r.alive || r.invisible || !camera) {
           r.labelEl.style.display = 'none';
         } else {
           tmpV.set(r.pos.x, r.pos.y + 5.75, r.pos.z).project(camera);
@@ -742,7 +802,7 @@ const NetClient = {
       }
       if (remaining < 700) b.el.classList.add('fading');
       const ent = key === 'self' ? player : this.remotes.get(key);
-      if (!ent || !camera || (key !== 'self' && !ent.alive)) {
+      if (!ent || !camera || (key !== 'self' && (!ent.alive || ent.invisible))) {
         b.el.style.display = 'none';
         continue;
       }
@@ -755,6 +815,22 @@ const NetClient = {
         b.el.style.top = ((-tmpV.y * 0.5 + 0.5) * window.innerHeight) + 'px';
       }
     }
+  },
+
+  sendStateNow() {
+    if (!this.connected) return;
+    this.sendAccum = 0;
+    this.send({
+      t: 'state',
+      x: player.pos.x, y: player.pos.y, z: player.pos.z,
+      vx: player.vel.x, vy: player.vel.y, vz: player.vel.z,
+      yaw: player.yaw,
+      grounded: player.grounded,
+      climbing: player.climbing,
+      flying: Boolean(player.flying),
+      swordEquipped: player.swordEquipped,
+      emote: player.emote
+    });
   },
 
   sendAttack(kind, comboStep, yaw) {
