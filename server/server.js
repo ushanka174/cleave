@@ -700,4 +700,4 @@ setInterval(() => {
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`SFOTH IV Multiplayer server listening on http://localhost:${PORT} (ws://localhost:${PORT}/ws)`);
 });
-@
+
