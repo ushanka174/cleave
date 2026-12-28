@@ -107,6 +107,7 @@ const server = http.createServer(async (req, res) => {
       players: players.size,
       maxPlayers: MAX_PLAYERS,
       accounts: Object.keys(store.data.users).length,
+      db: store.mode,
       uptimeSec: Math.floor((Date.now() - SERVER_START_MS) / 1000)
     });
   }
@@ -697,7 +698,9 @@ setInterval(() => {
   }
 }, 30000);
 
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`SFOTH IV Multiplayer server listening on http://localhost:${PORT} (ws://localhost:${PORT}/ws)`);
-});
-
+(async () => {
+  await store.init();
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`SFOTH IV Multiplayer server listening on http://localhost:${PORT} (ws://localhost:${PORT}/ws) [db=${store.mode}]`);
+  });
+})();
