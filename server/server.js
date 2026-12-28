@@ -417,7 +417,7 @@ wss.on('connection', (ws) => {
     flying: false,
     godMode: false,
     lastChatMs: 0,
-    name: 'Guest' + id.slice(0, 3).toUpperCase(),
+    name: 'Guest-' + id.slice(0, 4).toUpperCase(),
     skin: sanitizeSkin(DEFAULT_SKIN),
     x: sp.x, y: sp.y, z: sp.z,
     vx: 0, vy: 0, vz: 0,
@@ -476,7 +476,9 @@ wss.on('connection', (ws) => {
           }
         }
         if (!p.accountId) {
-          if (msg.name !== undefined) p.name = sanitizeName(msg.name);
+          // Security: guests cannot choose or spoof usernames (especially admin names like Eldar)
+          p.name = 'Guest-' + p.id.slice(0, 4).toUpperCase();
+          p.isAdmin = false;
           if (msg.skin !== undefined) p.skin = sanitizeSkin(msg.skin, p.skin);
         }
         broadcast({ t: 'profile', id: p.id, name: p.name, skin: p.skin, isGuest: !p.accountId, isAdmin: Boolean(p.isAdmin) });
@@ -500,7 +502,7 @@ wss.on('connection', (ws) => {
         p.flying = false;
         p.godMode = false;
         p.score = 0; p.kos = 0; p.deaths = 0; p.streak = 0;
-        p.name = sanitizeName(msg.name || ('Guest' + p.id.slice(0, 3).toUpperCase()));
+        p.name = 'Guest-' + p.id.slice(0, 4).toUpperCase();
         broadcast({ t: 'profile', id: p.id, name: p.name, skin: p.skin, isGuest: true });
         sendLiveLeaderboard();
         break;
@@ -516,7 +518,7 @@ wss.on('connection', (ws) => {
         p.yaw = clampNum(msg.yaw, -100, 100, p.yaw);
         p.grounded = Boolean(msg.grounded);
         p.climbing = Boolean(msg.climbing);
-        if (p.isAdmin && msg.flying !== undefined) p.flying = Boolean(msg.flying);
+        if (p.accountId && p.isAdmin && msg.flying !== undefined) p.flying = Boolean(msg.flying);
         p.swordEquipped = msg.swordEquipped !== false;
         p.emote = (msg.emote === 'wave' || msg.emote === 'dance' || msg.emote === 'flip') ? msg.emote : null;
         if (msg.y < COMBAT.VOID_Y) {
@@ -550,7 +552,7 @@ wss.on('connection', (ws) => {
 
         // Admin slash commands
         if (text.startsWith('/')) {
-          if (!p.isAdmin) {
+          if (!p.accountId || !p.isAdmin) {
             send(ws, { t: 'system', text: 'Admin powers required for commands.' });
             break;
           }
@@ -622,7 +624,7 @@ wss.on('connection', (ws) => {
         break;
       }
       case 'admin_cmd': {
-        if (!p.isAdmin) break;
+        if (!p.accountId || !p.isAdmin) break;
         if (msg.cmd === 'fly') {
           p.flying = Boolean(msg.value !== undefined ? msg.value : !p.flying);
           send(ws, { t: 'admin_state', flying: p.flying, godMode: p.godMode });
@@ -698,3 +700,4 @@ setInterval(() => {
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`SFOTH IV Multiplayer server listening on http://localhost:${PORT} (ws://localhost:${PORT}/ws)`);
 });
+@
