@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Sword Fights on the Heights — R6</title>
+  <title>sfoth-multiplayer</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;600;700;800&display=swap" rel="stylesheet">
@@ -18,39 +18,30 @@
     <p class="text-xs font-bold uppercase tracking-widest text-[#98a2b3]">Loading SFOTH Arena</p>
   </div>
 
-  <!-- Top-Left: HP Bar + Multiplayer Status & KOs -->
-  <div class="fixed top-4 left-4 z-20 flex items-center gap-2 flex-wrap">
-    <div class="hud-panel px-3 py-2 flex items-center gap-3 pointer-events-none">
-      <div class="flex flex-col gap-1 w-28 sm:w-32">
-        <div class="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider leading-none">
-          <span class="text-[#98a2b9]">HP</span>
-          <span id="hpText" class="tabular-nums text-white">100</span>
-        </div>
-        <div class="h-2.5 w-full rounded-[3px] bg-[#101318] border border-[#0e1116] overflow-hidden">
-          <div id="hpFill" class="h-full bg-[#22c55e] transition-all duration-100" style="width:100%"></div>
-        </div>
+  <!-- Top-Left: Minimal HP Bar + Online Player Count -->
+  <div class="fixed top-3 left-3 z-20 flex items-center gap-1.5">
+    <div class="hud-panel px-2.5 py-1.5 flex items-center gap-2 pointer-events-none">
+      <span class="text-[10px] font-extrabold uppercase tracking-wider text-[#98a2b9]">HP</span>
+      <div class="h-2.5 w-20 sm:w-28 rounded-[3px] bg-[#101318] border border-[#0e1116] overflow-hidden">
+        <div id="hpFill" class="h-full bg-[#22c55e] transition-all duration-100" style="width:100%"></div>
       </div>
-      <div class="hidden sm:flex items-center gap-2.5 border-l border-[#303742] pl-3 text-[11px] font-extrabold">
-        <div class="flex flex-col leading-tight"><span class="text-[9px] text-[#98a2b3] uppercase">PTS</span><span id="scoreText" class="tabular-nums text-[#f5cd30]">0</span></div>
-        <div class="flex flex-col leading-tight"><span class="text-[9px] text-[#98a2b3] uppercase">KO</span><span id="koText" class="tabular-nums text-white">0</span></div>
-        <div class="flex flex-col leading-tight"><span class="text-[9px] text-[#98a2b3] uppercase">STR</span><span id="streakText" class="tabular-nums text-white">0</span></div>
-      </div>
+      <span id="hpText" class="text-[11px] font-extrabold tabular-nums text-white w-6 text-right">100</span>
     </div>
-    <button id="lbBtn" class="hud-panel px-2.5 py-2 flex items-center gap-2 text-[11px] font-extrabold cursor-pointer hover:bg-[#29303a]" title="Toggle Leaderboard">
-      <span id="netDot" class="w-2 h-2 rounded-full bg-[#64748b]"></span>
-      <span id="netStatus" class="text-[#d0d5dd]">Solo</span>
-      <span class="text-[#98a2b3] tabular-nums">(<span id="netCount">1</span>)</span>
+    <button id="lbBtn" class="hud-panel px-2.5 py-1.5 flex items-center gap-1.5 text-[11px] font-extrabold cursor-pointer hover:bg-[#29303a]" title="Players Online">
+      <span id="netDot" class="w-2 h-2 rounded-full bg-[#64748b] shrink-0"></span>
+      <span id="netStatus" class="text-[#d0d5dd] tabular-nums">Solo</span>
+      <span id="netCount" class="hidden"></span>
     </button>
   </div>
 
-  <!-- Leaderboard Popover -->
-  <div id="lbPanel" class="hidden fixed top-16 left-4 z-30 hud-panel p-3 w-56 space-y-2">
+  <!-- Players Online Popover -->
+  <div id="lbPanel" class="hidden fixed top-14 left-3 z-30 hud-panel p-3 w-56 space-y-2">
     <div class="font-extrabold uppercase tracking-wider text-[10px] text-[#98a2b3] border-b border-[#303742] pb-1">Players Online</div>
-    <div id="lbList" class="space-y-1 max-h-64 overflow-y-auto"></div>
+    <div id="lbList" class="space-y-1 max-h-56 overflow-y-auto"></div>
   </div>
 
-  <!-- Top-Right: Compact Utility Strip -->
-  <div class="fixed top-4 right-4 z-20 flex items-center gap-2">
+  <!-- Top-Right: Ultra-Clean 3-Button Strip (Chat, Admin if authorized, Menu) -->
+  <div class="fixed top-3 right-3 z-20 flex items-center">
     <div class="hud-btn-group">
       <button id="chatToggleBtn" title="Chat (Enter)" aria-label="Chat">
         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
@@ -58,38 +49,9 @@
         </svg>
       </button>
       <button id="adminBtn" class="hidden" title="Admin Powers" aria-label="Admin">
-        <span class="text-[#f5cd30] font-extrabold text-[12px]">★</span>
-        <span class="hidden sm:inline">Admin</span>
+        <span class="text-[#f5cd30] font-extrabold text-[13px]">★</span>
       </button>
-      <button id="fullscreenBtn" title="Fullscreen" aria-label="Fullscreen">
-        <svg id="fsEnterIcon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
-        </svg>
-        <svg id="fsExitIcon" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/>
-        </svg>
-      </button>
-      <button id="accountBtn" title="Account &amp; Skin Studio" aria-label="Account and Skin">
-        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
-        </svg>
-        <span id="accountBtnText" class="hidden sm:inline max-w-[90px] truncate">Account</span>
-      </button>
-      <button id="respawnBtn" title="Respawn (R)" aria-label="Respawn">
-        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>
-        </svg>
-        <span class="hidden sm:inline">Respawn</span>
-      </button>
-      <button id="soundBtn" title="Toggle Sound" aria-label="Toggle Sound">
-        <svg id="soundOnIcon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/>
-        </svg>
-        <svg id="soundOffIcon" class="w-4 h-4 hidden text-[#98a2b3]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>
-        </svg>
-      </button>
-      <button id="helpBtn" title="Menu &amp; Controls" aria-label="Menu">
+      <button id="helpBtn" title="Menu" aria-label="Menu">
         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
           <line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/>
         </svg>
@@ -97,96 +59,100 @@
     </div>
   </div>
 
-  <!-- Settings & Controls Drawer -->
-  <div id="helpPanel" class="hidden fixed top-16 right-4 z-30 hud-panel p-4 w-64 space-y-3 text-[13px]">
+  <!-- Unified Menu Drawer (holds Account, Respawn, Fullscreen, Sound, Settings) -->
+  <div id="helpPanel" class="hidden fixed top-14 right-3 z-30 hud-panel p-3.5 w-64 space-y-2.5 text-[12px] max-h-[82vh] overflow-y-auto">
     <div class="flex items-center justify-between border-b border-[#303742] pb-2">
-      <span class="font-extrabold tracking-wide uppercase text-[11px] text-[#98a2b3]">Settings</span>
+      <span class="font-extrabold tracking-wide uppercase text-[11px] text-[#98a2b3]">Menu</span>
       <button id="closeHelpBtn" class="text-[#98a2b3] hover:text-white font-bold text-lg leading-none px-1">&times;</button>
     </div>
-    <div class="space-y-2">
-      <div class="flex flex-col gap-1">
-        <label for="playerNameInput" class="font-semibold text-[11px] text-[#98a2b3]">Display Name</label>
-        <input id="playerNameInput" maxlength="18" class="w-full rounded-[4px] bg-[#12161b] border border-[#303742] px-2 py-1 text-[12px] text-white outline-none focus:border-[#f5cd30]" placeholder="Your name" />
+
+    <!-- Quick Actions Grid -->
+    <div class="grid grid-cols-2 gap-1.5">
+      <button id="accountBtn" class="hud-btn active !min-h-[34px] !text-[11px] col-span-2" title="Account &amp; Skin Studio">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
+        </svg>
+        <span id="accountBtnText" class="truncate">Account / Skin</span>
+      </button>
+      <button id="respawnBtn" class="hud-btn !min-h-[32px] !text-[11px]" title="Respawn (R)">Respawn</button>
+      <button id="fullscreenBtn" class="hud-btn !min-h-[32px] !text-[11px]" title="Fullscreen">
+        <svg id="fsEnterIcon" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
+        </svg>
+        <svg id="fsExitIcon" class="w-3.5 h-3.5 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/>
+        </svg>
+        <span>Fullscreen</span>
+      </button>
+      <button id="soundBtn" class="hud-btn !min-h-[32px] !text-[11px]" title="Toggle Sound">
+        <svg id="soundOnIcon" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>
+        </svg>
+        <svg id="soundOffIcon" class="w-3.5 h-3.5 hidden text-[#98a2b3]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>
+        </svg>
+        <span>Sound</span>
+      </button>
+      <button id="lookBtn" class="hud-btn !min-h-[32px] !text-[11px]">
+        <span id="lookSwatch" class="w-2.5 h-2.5 rounded-[2px] border border-black/50" style="background:#ef4444"></span>
+        <span id="lookText">Preset</span>
+      </button>
+    </div>
+
+    <!-- Settings -->
+    <div class="space-y-2 border-t border-[#303742] pt-2">
+      <div class="flex items-center justify-between">
+        <span class="font-semibold text-[#d0d5dd]">Joystick</span>
+        <button id="joyToggleBtn" class="hud-btn !min-h-[28px] !px-2.5 !text-[11px]">Auto</button>
+      </div>
+      <div class="flex items-center justify-between">
+        <span class="font-semibold text-[#d0d5dd]">AutoJump</span>
+        <button id="autoJumpBtn" class="hud-btn !min-h-[28px] !px-2.5 !text-[11px]">Auto</button>
       </div>
       <div class="flex flex-col gap-1">
-        <label for="serverUrlInput" class="font-semibold text-[11px] text-[#98a2b3]">Server URL (WebSocket)</label>
+        <label for="serverUrlInput" class="font-semibold text-[10px] text-[#98a2b3] uppercase">Server URL</label>
         <div class="flex gap-1">
           <input id="serverUrlInput" class="flex-1 min-w-0 rounded-[4px] bg-[#12161b] border border-[#303742] px-2 py-1 text-[11px] text-white outline-none focus:border-[#f5cd30]" placeholder="wss://your-app.onrender.com/ws" />
           <button id="serverConnectBtn" class="hud-btn !min-h-[28px] !px-2 !text-[11px]">Join</button>
         </div>
       </div>
-      <div class="flex items-center justify-between pt-1">
-        <span class="font-semibold text-[#d0d5dd]">Avatar</span>
-        <button id="lookBtn" class="hud-btn !min-h-[32px] !px-2.5 !text-[12px]">
-          <span id="lookSwatch" class="w-3 h-3 rounded-[2px] border border-black/50" style="background:#ef4444"></span>
-          <span id="lookText">Crimson</span>
-        </button>
-      </div>
-      <div class="flex items-center justify-between">
-        <span class="font-semibold text-[#d0d5dd]">Joystick</span>
-        <button id="joyToggleBtn" class="hud-btn !min-h-[32px] !px-2.5 !text-[12px]">Auto</button>
-      </div>
-      <div class="flex items-center justify-between">
-        <span class="font-semibold text-[#d0d5dd]">AutoJump</span>
-        <button id="autoJumpBtn" class="hud-btn !min-h-[32px] !px-2.5 !text-[12px]">Auto</button>
-      </div>
-      <button id="resetScoreBtn" class="hud-btn w-full !min-h-[34px] !text-[12px]">Reset Position</button>
+      <button id="resetScoreBtn" class="hud-btn w-full !min-h-[30px] !text-[11px]">Reset Position</button>
     </div>
-    <div class="border-t border-[#303742] pt-2.5 space-y-1.5 text-[12px]">
-      <div class="font-extrabold tracking-wide uppercase text-[11px] text-[#98a2b3] mb-1">Controls</div>
-      <div class="flex justify-between"><span class="text-[#98a2b3]">Move</span><span class="font-bold text-white">WASD / Arrows</span></div>
-      <div class="flex justify-between"><span class="text-[#98a2b3]">Equip / Unequip</span><span class="font-bold text-white">Q / Sword</span></div>
-      <div class="flex justify-between"><span class="text-[#98a2b3]">Slash / Lunge</span><span class="font-bold text-white">Click / F (x2)</span></div>
-      <div class="flex justify-between"><span class="text-[#98a2b3]">Jump</span><span class="font-bold text-white">Space</span></div>
-      <div class="flex justify-between"><span class="text-[#98a2b3]">Camera</span><span class="font-bold text-white">Right-Drag / Scroll</span></div>
-      <div class="flex justify-between"><span class="text-[#98a2b3]">Emotes</span><span class="font-bold text-white">1 / 2 / 3</span></div>
+
+    <div class="border-t border-[#303742] pt-2 text-[11px] text-[#98a2b3] leading-snug">
+      <span class="text-white font-bold">Desktop:</span> WASD move · Click/F slash (x2 lunge) · Q sword · Space jump · Enter chat
     </div>
   </div>
 
-  <!-- Bottom Center: Combat & Emote Strip -->
-  <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 hud-btn-group">
-    <button id="attackBtn" class="px-4 active" title="Equip / Unequip Sword (Q)">
-      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M14.5 17.5L3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/>
-      </svg>
-      <span>Sword</span>
-      <span class="keycap hidden sm:inline-flex">Q</span>
-    </button>
-    <button id="emoteWaveBtn" class="px-3" title="Wave (1)">
-      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M18 11V6a2 2 0 0 0-4 0"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2a8 8 0 0 1-6.5-3.3L3.2 15a2 2 0 0 1 3.3-2.3L8 14"/>
-      </svg>
-      <span class="hidden sm:inline">Wave</span>
-      <span class="keycap hidden sm:inline-flex">1</span>
-    </button>
-    <button id="emoteDanceBtn" class="px-3" title="Dance (2)">
-      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="12" cy="5" r="2.2"/><path d="M7 10l5 1 5-3"/><path d="M12 11v5l-3 5"/><path d="M12 16l4 5"/>
-      </svg>
-      <span class="hidden sm:inline">Dance</span>
-      <span class="keycap hidden sm:inline-flex">2</span>
-    </button>
-    <button id="emoteFlipBtn" class="px-3" title="Flip (3)">
-      <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>
-      </svg>
-      <span class="hidden sm:inline">Flip</span>
-      <span class="keycap hidden sm:inline-flex">3</span>
-    </button>
-  </div>
-
-  <!-- Virtual Analog Joystick & Touch Action Buttons -->
-  <div id="touchControls" class="fixed inset-x-5 bottom-16 z-20 items-end justify-between pointer-events-none">
-    <div id="joystickBase" class="joystick-base pointer-events-auto" aria-label="Movement Joystick">
-      <div class="joystick-ring"></div>
-      <div id="joystickKnob" class="joystick-knob"></div>
+  <!-- Admin Powers Panel (visible only to verified accounts in ADMIN_USERNAMES) -->
+  <div id="adminPanel" class="hidden fixed top-14 right-3 z-30 hud-panel p-3 w-56 space-y-2 text-[12px]">
+    <div class="font-extrabold uppercase tracking-wider text-[10px] text-[#f5cd30] border-b border-[#303742] pb-1">★ Admin Powers</div>
+    <div class="grid grid-cols-2 gap-1.5">
+      <button id="adminFlyBtn" class="hud-btn !min-h-[30px] !text-[11px]">Fly: OFF (G)</button>
+      <button id="adminGodBtn" class="hud-btn !min-h-[30px] !text-[11px]">God: OFF</button>
     </div>
-    <div class="flex gap-2.5 pointer-events-auto items-end">
-      <button id="tJump" class="touch-btn !w-14 !h-14 !rounded-full">JUMP</button>
-      <button id="tSlash" class="touch-btn !w-16 !h-16 !rounded-full !bg-[#f5cd30] !text-[#14171c]">SLASH</button>
+    <button id="adminHealBtn" class="hud-btn w-full !min-h-[28px] !text-[11px]">Heal 100 HP</button>
+    <div class="space-y-1">
+      <div class="text-[10px] text-[#98a2b3] font-bold uppercase">WalkSpeed</div>
+      <div class="flex gap-1">
+        <button data-admin-speed="16" class="hud-btn flex-1 !min-h-[26px] !text-[10px]">16</button>
+        <button data-admin-speed="32" class="hud-btn flex-1 !min-h-[26px] !text-[10px]">32</button>
+        <button data-admin-speed="56" class="hud-btn flex-1 !min-h-[26px] !text-[10px]">56</button>
+      </div>
+    </div>
+    <div class="text-[10px] text-[#98a2b3] leading-snug pt-1 border-t border-[#303742]">
+      Chat: <span class="text-white">/tp /kick /smite /announce</span>
     </div>
   </div>
 
+  <!-- Compact Roblox-style Chat Box -->
+  <div id="chatBox" class="hidden fixed top-14 left-3 z-25 w-64 sm:w-72 flex flex-col gap-1.5">
+    <div id="chatLog" class="bg-[#12161b]/75 border border-[#0e1116] rounded-[6px] p-2 h-32 overflow-y-auto space-y-1 backdrop-blur-[2px]"></div>
+    <form id="chatForm" class="flex gap-1">
+      <input id="chatInput" maxlength="140" class="flex-1 min-w-0 rounded-[5px] bg-[#1e232a]/90 border-2 border-[#0e1116] px-2 py-1 text-[12px] text-white outline-none focus:border-[#f5cd30]" placeholder="Say something..." autocomplete="off" />
+      <button type="submit" class="hud-btn !min-h-[30px] !px-2.5 !text-[11px]">Send</button>
+    </form>
+  </div>
 
   <!-- Account & Skin Studio Modal -->
   <div id="accountModal" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-black/55 p-4">
@@ -203,7 +169,7 @@
       <!-- Account Pane -->
       <div id="paneAccount" class="space-y-2.5">
         <div id="authLoggedOut" class="space-y-2">
-          <p class="text-[11px] text-[#98a2b3]">Create an account to save your <strong class="text-white">custom R6 skin</strong>, <strong class="text-white">settings</strong>, and <strong class="text-white">stats</strong> every time you log in.</p>
+          <p class="text-[11px] text-[#98a2b3]">Guests have locked random names. Sign up or log in to pick a unique username and save your <strong class="text-white">skin</strong> and <strong class="text-white">settings</strong>.</p>
           <input id="authUsername" maxlength="18" class="w-full rounded-[4px] bg-[#12161b] border border-[#303742] px-2.5 py-1.5 text-[12px] text-white outline-none focus:border-[#f5cd30]" placeholder="Username (3–18 chars)" />
           <input id="authPassword" type="password" class="w-full rounded-[4px] bg-[#12161b] border border-[#303742] px-2.5 py-1.5 text-[12px] text-white outline-none focus:border-[#f5cd30]" placeholder="Password (min 6 chars)" />
           <div id="authError" class="text-[11px] min-h-[16px]"></div>
@@ -253,41 +219,46 @@
     </div>
   </div>
 
+  <!-- Bottom Center: Compact Sword + Collapsible Emotes -->
+  <div class="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5">
+    <div id="emoteDrawer" class="hidden hud-btn-group">
+      <button id="emoteWaveBtn" class="px-3" title="Wave (1)"><span>Wave</span></button>
+      <button id="emoteDanceBtn" class="px-3" title="Dance (2)"><span>Dance</span></button>
+      <button id="emoteFlipBtn" class="px-3" title="Flip (3)"><span>Flip</span></button>
+    </div>
+    <div class="hud-btn-group">
+      <button id="attackBtn" class="px-3.5 active" title="Equip / Unequip Sword (Q)">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14.5 17.5L3 6V3h3l11.5 11.5"/><path d="M13 19l6-6"/><path d="M16 16l4 4"/><path d="M19 21l2-2"/>
+        </svg>
+        <span>Sword</span>
+        <span class="keycap hidden md:inline-flex">Q</span>
+      </button>
+      <button id="emoteMenuBtn" class="px-3" title="Emotes">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/>
+        </svg>
+        <span class="hidden sm:inline">Emotes</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Virtual Analog Joystick & Touch Action Buttons -->
+  <div id="touchControls" class="fixed inset-x-4 bottom-16 z-20 items-end justify-between pointer-events-none">
+    <div id="joystickBase" class="joystick-base pointer-events-auto" aria-label="Movement Joystick">
+      <div class="joystick-ring"></div>
+      <div id="joystickKnob" class="joystick-knob"></div>
+    </div>
+    <div class="flex gap-2.5 pointer-events-auto items-end">
+      <button id="tJump" class="touch-btn !w-14 !h-14 !rounded-full">JUMP</button>
+      <button id="tSlash" class="touch-btn !w-16 !h-16 !rounded-full !bg-[#f5cd30] !text-[#14171c]">SLASH</button>
+    </div>
+  </div>
+
   <!-- Contextual Kill/Event Banner -->
-  <div id="toast" class="fixed top-[72px] left-1/2 -translate-x-1/2 z-30 hud-panel px-3.5 py-1 text-[12px] font-extrabold uppercase tracking-wider text-[#f5cd30] opacity-0 -translate-y-1 pointer-events-none"></div>
+  <div id="toast" class="fixed top-14 left-1/2 -translate-x-1/2 z-30 hud-panel px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#f5cd30] opacity-0 -translate-y-1 pointer-events-none"></div>
 
-  <!-- World-projected damage numbers & remote player nameplates -->
-
-  <!-- Admin Powers Panel (visible only to accounts in ADMIN_USERNAMES) -->
-  <div id="adminPanel" class="hidden fixed top-16 right-4 z-30 hud-panel p-3 w-60 space-y-2 text-[12px]">
-    <div class="font-extrabold uppercase tracking-wider text-[10px] text-[#f5cd30] border-b border-[#303742] pb-1">★ Admin Powers</div>
-    <div class="grid grid-cols-2 gap-1.5">
-      <button id="adminFlyBtn" class="hud-btn !min-h-[30px] !text-[11px]">Fly: OFF (G)</button>
-      <button id="adminGodBtn" class="hud-btn !min-h-[30px] !text-[11px]">God: OFF</button>
-    </div>
-    <button id="adminHealBtn" class="hud-btn w-full !min-h-[28px] !text-[11px]">Heal 100 HP</button>
-    <div class="space-y-1">
-      <div class="text-[10px] text-[#98a2b3] font-bold uppercase">WalkSpeed</div>
-      <div class="flex gap-1">
-        <button data-admin-speed="16" class="hud-btn flex-1 !min-h-[26px] !text-[10px]">16</button>
-        <button data-admin-speed="32" class="hud-btn flex-1 !min-h-[26px] !text-[10px]">32</button>
-        <button data-admin-speed="56" class="hud-btn flex-1 !min-h-[26px] !text-[10px]">56</button>
-      </div>
-    </div>
-    <div class="text-[10px] text-[#98a2b3] leading-snug pt-1 border-t border-[#303742]">
-      Chat commands: <span class="text-white">/tp /kick /smite /announce /speed</span>
-    </div>
-  </div>
-
-  <!-- Compact Roblox-style Chat Box -->
-  <div id="chatBox" class="hidden fixed top-[74px] left-4 z-25 w-64 sm:w-72 flex flex-col gap-1.5">
-    <div id="chatLog" class="bg-[#12161b]/75 border border-[#0e1116] rounded-[6px] p-2 h-36 overflow-y-auto space-y-1 backdrop-blur-[2px]"></div>
-    <form id="chatForm" class="flex gap-1">
-      <input id="chatInput" maxlength="140" class="flex-1 min-w-0 rounded-[5px] bg-[#1e232a]/90 border-2 border-[#0e1116] px-2 py-1 text-[12px] text-white outline-none focus:border-[#f5cd30]" placeholder="Press Enter to chat..." autocomplete="off" />
-      <button type="submit" class="hud-btn !min-h-[30px] !px-2.5 !text-[11px]">Send</button>
-    </form>
-  </div>
-
+  <!-- Floating world-space overlays -->
   <div id="nameplates"></div>
   <div id="chatBubbles"></div>
   <div id="damageNumbers"></div>
