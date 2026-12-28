@@ -614,7 +614,7 @@ const NetClient = {
       }
       case 'respawn': {
         if (msg.id === this.myId) {
-          respawnPlayer(false, true);
+          respawnPlayer(false, true, msg);
         } else {
           const r = this.remotes.get(msg.id);
           if (r) {

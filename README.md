@@ -61,6 +61,8 @@ GitHub Pages only serves static files, so it cannot run the WebSocket server. De
    - Open `https://<user>.github.io/<repo>/?server=wss://<your-app>.onrender.com/ws`, or
    - Enter it inside the in-game **Settings → Server URL** box.
 
+For Supabase-backed accounts, run [`supabase-schema.sql`](supabase-schema.sql) in the Supabase SQL editor before setting `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. If Supabase initialization fails, the server falls back to the local JSON store.
+
 *(Alternatively, just share the Render/Railway/Fly.io URL itself—`server/server.js` already serves the frontend and WebSocket on the same origin.)*
 
 > Note: `index.html` loads Three.js, Tailwind CSS, and Google Fonts from CDNs, so an internet connection is required when opening the page.

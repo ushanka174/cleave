@@ -87,6 +87,29 @@ function getBearerToken(req) {
   return '';
 }
 
+const RATE_LIMITS = new Map();
+function isRateLimited(req, key, limit = 20, windowMs = 60 * 1000) {
+  const ip = req.socket && req.socket.remoteAddress
+    ? req.socket.remoteAddress
+    : 'unknown';
+  const bucketKey = `${key}:${ip}`;
+  const now = Date.now();
+  let bucket = RATE_LIMITS.get(bucketKey);
+  if (!bucket || now >= bucket.resetAt) {
+    bucket = { count: 0, resetAt: now + windowMs };
+    RATE_LIMITS.set(bucketKey, bucket);
+  }
+  bucket.count += 1;
+  return bucket.count > limit;
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, bucket] of RATE_LIMITS) {
+    if (now >= bucket.resetAt) RATE_LIMITS.delete(key);
+  }
+}, 60 * 1000).unref();
+
 // ---------------- HTTP Server (REST API + Static Files + /health) ----------------
 const server = http.createServer(async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -114,6 +137,9 @@ const server = http.createServer(async (req, res) => {
 
   // ---- Account & Leaderboard REST API ----
   if (urlPath === '/api/register' && req.method === 'POST') {
+    if (isRateLimited(req, 'register', 10)) {
+      return sendJson(res, 429, { error: 'Too many registration attempts. Try again later.' });
+    }
     try {
       const body = await readJsonBody(req);
       const out = store.register(body.username, body.password, body.skin);
@@ -126,6 +152,9 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (urlPath === '/api/login' && req.method === 'POST') {
+    if (isRateLimited(req, 'login', 20)) {
+      return sendJson(res, 429, { error: 'Too many login attempts. Try again later.' });
+    }
     try {
       const body = await readJsonBody(req);
       const out = store.login(body.username, body.password);
@@ -306,7 +335,11 @@ function handleKO(victim, killer, reason) {
   victim.streak = 0;
   victim.respawnAt = Date.now() + COMBAT.RESPAWN_DELAY_MS;
 
-  if (victim.accountId) store.recordDeath(victim.accountId);
+  if (victim.accountId) {
+    const updatedVictim = store.recordDeath(victim.accountId);
+    if (updatedVictim) send(victim.ws, { t: 'account_update', user: updatedVictim });
+    broadcastGlobalLeaderboard();
+  }
 
   let awarded = 0;
   if (killer && killer.id !== victim.id) {
@@ -348,6 +381,10 @@ function respawnPlayer(p) {
   p.lastAttackerId = null;
   p.lastHurtMs = 0;
   p.respawnAt = 0;
+  p.lastStateMs = Date.now();
+  p.lastStateX = p.x;
+  p.lastStateY = p.y;
+  p.lastStateZ = p.z;
   broadcast({ t: 'respawn', id: p.id, x: p.x, y: p.y, z: p.z, yaw: p.yaw, hp: p.hp });
 }
 
@@ -417,6 +454,7 @@ wss.on('connection', (ws) => {
     isAdmin: false,
     flying: false,
     godMode: false,
+    walkSpeed: 16,
     lastChatMs: 0,
     name: 'Guest-' + id.slice(0, 4).toUpperCase(),
     skin: sanitizeSkin(DEFAULT_SKIN),
@@ -435,7 +473,11 @@ wss.on('connection', (ws) => {
     lastHurtMs: 0,
     lastAttackerId: null,
     respawnAt: 0,
-    lastSeenMs: Date.now()
+    lastSeenMs: Date.now(),
+    lastStateMs: Date.now(),
+    lastStateX: sp.x,
+    lastStateY: sp.y,
+    lastStateZ: sp.z
   };
 
   players.set(id, p);
@@ -502,6 +544,7 @@ wss.on('connection', (ws) => {
         p.isAdmin = false;
         p.flying = false;
         p.godMode = false;
+        p.walkSpeed = 16;
         p.score = 0; p.kos = 0; p.deaths = 0; p.streak = 0;
         p.name = 'Guest-' + p.id.slice(0, 4).toUpperCase();
         broadcast({ t: 'profile', id: p.id, name: p.name, skin: p.skin, isGuest: true });
@@ -510,9 +553,27 @@ wss.on('connection', (ws) => {
       }
       case 'state': {
         if (!p.alive) return;
-        p.x = clampNum(msg.x, -400, 400, p.x);
-        p.y = clampNum(msg.y, -400, 400, p.y);
-        p.z = clampNum(msg.z, -400, 400, p.z);
+        const nextX = clampNum(msg.x, -400, 400, p.x);
+        const nextY = clampNum(msg.y, -400, 400, p.y);
+        const nextZ = clampNum(msg.z, -400, 400, p.z);
+        const now = Date.now();
+        const elapsed = Math.max(0.05, Math.min(0.25, (now - p.lastStateMs) / 1000));
+        const horizontalDistance = Math.hypot(nextX - p.lastStateX, nextZ - p.lastStateZ);
+        const verticalDistance = Math.abs(nextY - p.lastStateY);
+        const maxHorizontalSpeed = p.walkSpeed + 20;
+        const maxVerticalSpeed = nextY >= p.lastStateY ? 55 : 300;
+        const maxFlySpeed = p.walkSpeed * 1.6 + 18;
+        if (horizontalDistance > (p.flying ? maxFlySpeed : maxHorizontalSpeed) * elapsed ||
+            verticalDistance > (p.flying ? maxFlySpeed : maxVerticalSpeed) * elapsed) {
+          break;
+        }
+        p.x = nextX;
+        p.y = nextY;
+        p.z = nextZ;
+        p.lastStateMs = now;
+        p.lastStateX = p.x;
+        p.lastStateY = p.y;
+        p.lastStateZ = p.z;
         p.vx = clampNum(msg.vx, -120, 120, 0);
         p.vy = clampNum(msg.vy, -300, 150, 0);
         p.vz = clampNum(msg.vz, -120, 120, 0);
@@ -534,6 +595,7 @@ wss.on('connection', (ws) => {
         break;
       }
       case 'respawn': {
+        if (!p.alive && p.respawnAt > 0 && Date.now() < p.respawnAt) break;
         respawnPlayer(p);
         break;
       }
@@ -583,12 +645,17 @@ wss.on('connection', (ws) => {
             send(ws, { t: 'system', text: 'Healed to 100 HP.' });
           } else if (cmd === 'speed') {
             const spd = clampNum(arg1, 4, 80, 16);
+            p.walkSpeed = spd;
             send(ws, { t: 'admin_state', flying: p.flying, godMode: p.godMode, walkSpeed: spd });
             send(ws, { t: 'system', text: `WalkSpeed set to ${spd}.` });
           } else if (cmd === 'tp') {
             const tgt = findTarget(arg1);
             if (!tgt) { send(ws, { t: 'system', text: `Player "${arg1}" not found.` }); break; }
             p.x = tgt.x; p.y = tgt.y + 1; p.z = tgt.z + 3;
+            p.lastStateMs = Date.now();
+            p.lastStateX = p.x;
+            p.lastStateY = p.y;
+            p.lastStateZ = p.z;
             send(ws, { t: 'respawn', id: p.id, x: p.x, y: p.y, z: p.z, yaw: p.yaw, hp: p.hp });
             send(ws, { t: 'system', text: `Teleported to ${tgt.name}.` });
           } else if (cmd === 'kick') {
@@ -636,6 +703,7 @@ wss.on('connection', (ws) => {
           p.hp = COMBAT.MAX_HP;
         } else if (msg.cmd === 'speed') {
           const spd = clampNum(msg.value, 4, 80, 16);
+          p.walkSpeed = spd;
           send(ws, { t: 'admin_state', flying: p.flying, godMode: p.godMode, walkSpeed: spd });
         }
         break;

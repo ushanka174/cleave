@@ -254,11 +254,16 @@
       });
     }
 
-    function respawnPlayer(wasKO = false, fromServer = false) {
-      if (!fromServer && typeof NetClient !== 'undefined' && NetClient.connected) {
+    function respawnPlayer(wasKO = false, fromServer = false, spawn = null) {
+      if (!fromServer && typeof NetClient !== 'undefined' && NetClient.connected && player.hp <= 0) {
         NetClient.sendRespawn();
+        return;
       }
-      player.pos.copy(ARENA_SPAWN);
+      if (spawn && Number.isFinite(spawn.x) && Number.isFinite(spawn.y) && Number.isFinite(spawn.z)) {
+        player.pos.set(spawn.x, spawn.y, spawn.z);
+      } else {
+        player.pos.copy(ARENA_SPAWN);
+      }
       player.vel.set(0, 0, 0);
       player.lungeVelX = 0; player.lungeVelZ = 0;
       player.yaw = 0; player.targetYaw = 0; player.turnBank = 0;

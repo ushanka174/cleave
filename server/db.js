@@ -115,6 +115,7 @@ class Store {
     this.dirty = false;
     this.saveTimer = null;
     this.ready = false;
+    this.supabaseAvailable = USE_SUPABASE;
     this.mode = USE_SUPABASE ? 'supabase' : 'json';
     if (!USE_SUPABASE) this.loadLocal();
   }
@@ -154,6 +155,11 @@ class Store {
       } catch (err) {
         console.error('[DB] Supabase load failed:', err.message);
         console.error('[DB] Check SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and run supabase-schema.sql');
+        this.supabaseAvailable = false;
+        this.loadLocal();
+        this.mode = 'json-fallback';
+        this.ready = true;
+        console.log(`[DB] Falling back to local JSON file (${DB_FILE})`);
       }
     } else {
       this.ready = true;
@@ -179,7 +185,7 @@ class Store {
   }
 
   scheduleSave() {
-    if (USE_SUPABASE) return;
+    if (this.supabaseAvailable) return;
     this.dirty = true;
     if (this.saveTimer) return;
     this.saveTimer = setTimeout(() => {
@@ -189,7 +195,7 @@ class Store {
   }
 
   flush() {
-    if (USE_SUPABASE || !this.dirty) return;
+    if (this.supabaseAvailable || !this.dirty) return;
     this.dirty = false;
     try {
       fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -203,7 +209,7 @@ class Store {
   }
 
   _syncUser(u) {
-    if (!USE_SUPABASE || !u) return;
+    if (!this.supabaseAvailable || !u) return;
     sbFetch('sfoth_users?on_conflict=id', {
       method: 'POST',
       headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
@@ -224,7 +230,7 @@ class Store {
   }
 
   _syncSession(token, userId, expiresAt) {
-    if (!USE_SUPABASE) return;
+    if (!this.supabaseAvailable) return;
     sbFetch('sfoth_sessions?on_conflict=token', {
       method: 'POST',
       headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
@@ -233,7 +239,7 @@ class Store {
   }
 
   _deleteSession(token) {
-    if (!USE_SUPABASE) return;
+    if (!this.supabaseAvailable) return;
     sbFetch(`sfoth_sessions?token=eq.${encodeURIComponent(token)}`, {
       method: 'DELETE'
     }).catch(err => console.error('[DB] deleteSession failed:', err.message));
