@@ -1,0 +1,700 @@
+// SFOTH IV Multiplayer Server (Node.js + ws)
+// - Serves static client files (http://localhost:3000)
+// - REST API for accounts, custom R6 skins, and permanent all-time leaderboard (CORS enabled for GitHub Pages)
+// - 20 Hz WebSocket arena with server-validated PvP sword combat, KO/streak scoring, and synced disappearing tiles
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { WebSocketServer } = require('ws');
+const { Store, DEFAULT_SKIN, sanitizeSkin, sanitizePrefs, isUsernameAdmin } = require('./db');
+
+const PORT = parseInt(process.env.PORT || '3000', 10);
+const MAX_PLAYERS = parseInt(process.env.MAX_PLAYERS || '24', 10);
+const ROOT_DIR = path.resolve(__dirname, '..');
+const SERVER_START_MS = Date.now();
+
+const store = new Store();
+
+const COMBAT = {
+  SLASH: { reach: 6.2, arcCos: Math.cos(Math.PI * 0.46), damage: 12, knock: 14, cooldownMs: 260, koPoints: 10 },
+  LUNGE: { reach: 8.4, arcCos: Math.cos(Math.PI * 0.34), damage: 22, knock: 26, cooldownMs: 360, koPoints: 15 },
+  STREAK_BONUS_STEP: 5,
+  STREAK_BONUS_CAP: 25,
+  REGEN_DELAY_MS: 3000,
+  REGEN_PER_SEC: 8,
+  RESPAWN_DELAY_MS: 1800,
+  MAX_HP: 100,
+  VOID_Y: -260
+};
+
+const SPAWN_POINTS = [
+  { x: 0, y: 0, z: -18, yaw: 0 },
+  { x: 18, y: 0, z: 0, yaw: -Math.PI / 2 },
+  { x: 0, y: 0, z: 18, yaw: Math.PI },
+  { x: -18, y: 0, z: 0, yaw: Math.PI / 2 },
+  { x: 12, y: 0, z: -12, yaw: -Math.PI / 4 },
+  { x: -12, y: 0, z: 12, yaw: (3 * Math.PI) / 4 }
+];
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.ogg': 'audio/ogg',
+  '.mp3': 'audio/mpeg',
+  '.md': 'text/plain; charset=utf-8'
+};
+
+function sendJson(res, status, payload) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS'
+  });
+  res.end(JSON.stringify(payload));
+}
+
+function readJsonBody(req, maxBytes = 16384) {
+  return new Promise((resolve, reject) => {
+    let body = '';
+    req.on('data', chunk => {
+      body += chunk;
+      if (body.length > maxBytes) {
+        reject(new Error('Body too large'));
+        req.destroy();
+      }
+    });
+    req.on('end', () => {
+      if (!body) return resolve({});
+      try { resolve(JSON.parse(body)); } catch (_) { reject(new Error('Invalid JSON')); }
+    });
+    req.on('error', reject);
+  });
+}
+
+function getBearerToken(req) {
+  const h = req.headers.authorization || '';
+  if (h.startsWith('Bearer ')) return h.slice(7).trim();
+  return '';
+}
+
+// ---------------- HTTP Server (REST API + Static Files + /health) ----------------
+const server = http.createServer(async (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
+
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+
+  const urlPath = (req.url || '/').split('?')[0];
+
+  if (urlPath === '/health') {
+    return sendJson(res, 200, {
+      ok: true,
+      players: players.size,
+      maxPlayers: MAX_PLAYERS,
+      accounts: Object.keys(store.data.users).length,
+      uptimeSec: Math.floor((Date.now() - SERVER_START_MS) / 1000)
+    });
+  }
+
+  // ---- Account & Leaderboard REST API ----
+  if (urlPath === '/api/register' && req.method === 'POST') {
+    try {
+      const body = await readJsonBody(req);
+      const out = store.register(body.username, body.password, body.skin);
+      if (!out.ok) return sendJson(res, 400, { error: out.error });
+      broadcastGlobalLeaderboard();
+      return sendJson(res, 201, { token: out.token, user: out.user });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  if (urlPath === '/api/login' && req.method === 'POST') {
+    try {
+      const body = await readJsonBody(req);
+      const out = store.login(body.username, body.password);
+      if (!out.ok) return sendJson(res, 401, { error: out.error });
+      return sendJson(res, 200, { token: out.token, user: out.user });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  if (urlPath === '/api/logout' && req.method === 'POST') {
+    store.logout(getBearerToken(req));
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (urlPath === '/api/me' && req.method === 'GET') {
+    const user = store.getUserByToken(getBearerToken(req));
+    if (!user) return sendJson(res, 401, { error: 'Not signed in.' });
+    return sendJson(res, 200, { user: store.publicUser(user) });
+  }
+
+  if (urlPath === '/api/skin' && req.method === 'PUT') {
+    const user = store.getUserByToken(getBearerToken(req));
+    if (!user) return sendJson(res, 401, { error: 'Sign in to save your skin permanently.' });
+    try {
+      const body = await readJsonBody(req);
+      const updated = store.updateSkin(user.id, body.skin);
+      // Reflect skin immediately for this player if currently connected in the arena
+      for (const p of players.values()) {
+        if (p.accountId === user.id) {
+          p.skin = updated.skin;
+          broadcast({ t: 'profile', id: p.id, name: p.name, skin: p.skin, isGuest: false });
+        }
+      }
+      broadcastGlobalLeaderboard();
+      return sendJson(res, 200, { user: updated });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  if (urlPath === '/api/prefs' && req.method === 'PUT') {
+    const user = store.getUserByToken(getBearerToken(req));
+    if (!user) return sendJson(res, 401, { error: 'Sign in to save preferences.' });
+    try {
+      const body = await readJsonBody(req);
+      const updated = store.updatePrefs(user.id, body.prefs);
+      return sendJson(res, 200, { user: updated });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  if (urlPath === '/api/leaderboard' && req.method === 'GET') {
+    return sendJson(res, 200, { board: store.getLeaderboard(50) });
+  }
+
+  // ---- Static Frontend Hosting ----
+  let rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
+  rel = path.normalize(rel).replace(/^(\.\.(\/|\\|$))+/, '');
+  if (rel.startsWith('server') || rel.startsWith('data') || rel === 'package.json' || rel === 'package-lock.json') {
+    res.writeHead(403);
+    res.end('Forbidden');
+    return;
+  }
+
+  const filePath = path.join(ROOT_DIR, rel);
+  if (!filePath.startsWith(ROOT_DIR)) {
+    res.writeHead(403);
+    res.end('Forbidden');
+    return;
+  }
+
+  fs.stat(filePath, (err, stat) => {
+    if (err || !stat.isFile()) {
+      res.writeHead(404, { 'Content-Type': 'text/plain' });
+      res.end('Not found');
+      return;
+    }
+    const ext = path.extname(filePath).toLowerCase();
+    res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+    fs.createReadStream(filePath).pipe(res);
+  });
+});
+
+// ---------------- WebSocket Multiplayer Arena ----------------
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16 * 1024 });
+
+/** @type {Map<string, object>} */
+const players = new Map();
+
+function sanitizeName(raw) {
+  const s = String(raw || '').replace(/[^\w\s-]/g, '').trim().slice(0, 18);
+  return s || ('Guest' + Math.floor(100 + Math.random() * 900));
+}
+
+function clampNum(v, min, max, fallback = 0) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function pickSpawn() {
+  return SPAWN_POINTS[Math.floor(Math.random() * SPAWN_POINTS.length)];
+}
+
+function send(ws, msg) {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg));
+}
+
+function broadcast(msg, excludeId = null) {
+  const payload = JSON.stringify(msg);
+  for (const [id, p] of players) {
+    if (id === excludeId) continue;
+    if (p.ws.readyState === 1) p.ws.send(payload);
+  }
+}
+
+function serializePlayer(p) {
+  return {
+    id: p.id,
+    accountId: p.accountId || null,
+    isGuest: !p.accountId,
+    isAdmin: Boolean(p.isAdmin),
+    flying: Boolean(p.flying),
+    godMode: Boolean(p.godMode),
+    name: p.name,
+    skin: p.skin,
+    x: Number(p.x.toFixed(2)),
+    y: Number(p.y.toFixed(2)),
+    z: Number(p.z.toFixed(2)),
+    vx: Number(p.vx.toFixed(2)),
+    vy: Number(p.vy.toFixed(2)),
+    vz: Number(p.vz.toFixed(2)),
+    yaw: Number(p.yaw.toFixed(3)),
+    hp: Math.ceil(p.hp),
+    maxHp: COMBAT.MAX_HP,
+    score: p.score,
+    kos: p.kos,
+    deaths: p.deaths,
+    streak: p.streak,
+    grounded: p.grounded,
+    climbing: p.climbing,
+    swordEquipped: p.swordEquipped,
+    emote: p.emote,
+    alive: p.alive
+  };
+}
+
+function sendLiveLeaderboard() {
+  const board = Array.from(players.values())
+    .map(p => ({
+      id: p.id,
+      name: p.name,
+      isGuest: !p.accountId,
+      isAdmin: Boolean(p.isAdmin),
+      score: p.score,
+      kos: p.kos,
+      deaths: p.deaths,
+      streak: p.streak,
+      torso: p.skin.torso,
+      head: p.skin.head
+    }))
+    .sort((a, b) => (b.score - a.score) || (b.kos - a.kos) || (b.streak - a.streak) || (a.deaths - b.deaths))
+    .slice(0, 16);
+  broadcast({ t: 'leaderboard', board });
+}
+
+function broadcastGlobalLeaderboard() {
+  broadcast({ t: 'global_leaderboard', board: store.getLeaderboard(50) });
+}
+
+function handleKO(victim, killer, reason) {
+  if (!victim.alive) return;
+  victim.alive = false;
+  victim.hp = 0;
+  victim.deaths += 1;
+  victim.streak = 0;
+  victim.respawnAt = Date.now() + COMBAT.RESPAWN_DELAY_MS;
+
+  if (victim.accountId) store.recordDeath(victim.accountId);
+
+  let awarded = 0;
+  if (killer && killer.id !== victim.id) {
+    killer.kos += 1;
+    killer.streak += 1;
+    const base = reason === 'lunge' ? COMBAT.LUNGE.koPoints : COMBAT.SLASH.koPoints;
+    const bonus = Math.min(COMBAT.STREAK_BONUS_CAP, Math.max(0, killer.streak - 1) * COMBAT.STREAK_BONUS_STEP);
+    awarded = base + bonus;
+    killer.score += awarded;
+    if (killer.accountId) {
+      const updated = store.recordKO(killer.accountId, awarded, killer.streak);
+      if (updated) {
+        killer.score = updated.score;
+        send(killer.ws, { t: 'account_update', user: updated });
+      }
+    }
+  }
+
+  broadcast({
+    t: 'ko',
+    victimId: victim.id,
+    victimName: victim.name,
+    killerId: killer ? killer.id : null,
+    killerName: killer ? killer.name : null,
+    awarded,
+    reason: reason || 'sword'
+  });
+  sendLiveLeaderboard();
+  if (killer && killer.accountId) broadcastGlobalLeaderboard();
+}
+
+function respawnPlayer(p) {
+  const sp = pickSpawn();
+  p.x = sp.x; p.y = sp.y; p.z = sp.z;
+  p.vx = 0; p.vy = 0; p.vz = 0;
+  p.yaw = sp.yaw;
+  p.hp = COMBAT.MAX_HP;
+  p.alive = true;
+  p.lastAttackerId = null;
+  p.lastHurtMs = 0;
+  p.respawnAt = 0;
+  broadcast({ t: 'respawn', id: p.id, x: p.x, y: p.y, z: p.z, yaw: p.yaw, hp: p.hp });
+}
+
+function resolveServerAttack(attacker, kind, yawOverride) {
+  const now = Date.now();
+  if (!attacker.alive || !attacker.swordEquipped || attacker.climbing) return;
+  const spec = kind === 'lunge' ? COMBAT.LUNGE : COMBAT.SLASH;
+  if (now - attacker.lastAttackMs < spec.cooldownMs) return;
+  attacker.lastAttackMs = now;
+
+  const yaw = clampNum(yawOverride, -100, 100, attacker.yaw);
+  attacker.yaw = yaw;
+  const fx = Math.sin(yaw);
+  const fz = Math.cos(yaw);
+
+  broadcast({
+    t: 'attack',
+    id: attacker.id,
+    kind: kind === 'lunge' ? 'lunge' : 'slash',
+    comboStep: attacker.comboStep,
+    yaw
+  }, attacker.id);
+
+  for (const target of players.values()) {
+    if (target.id === attacker.id || !target.alive || target.godMode) continue;
+    const dx = target.x - attacker.x;
+    const dz = target.z - attacker.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.01 || dist > spec.reach) continue;
+    if (Math.abs(target.y - attacker.y) > 4.8) continue;
+    if ((dx * fx + dz * fz) / dist < spec.arcCos) continue;
+
+    target.hp = Math.max(0, target.hp - spec.damage);
+    target.lastHurtMs = now;
+    target.lastAttackerId = attacker.id;
+
+    broadcast({
+      t: 'hit',
+      attackerId: attacker.id,
+      targetId: target.id,
+      dmg: spec.damage,
+      crit: kind === 'lunge',
+      hp: Math.ceil(target.hp),
+      kbX: Number((fx * spec.knock).toFixed(2)),
+      kbZ: Number((fz * spec.knock).toFixed(2))
+    });
+
+    if (target.hp <= 0) {
+      handleKO(target, attacker, kind === 'lunge' ? 'lunge' : 'slash');
+    }
+  }
+}
+
+wss.on('connection', (ws) => {
+  if (players.size >= MAX_PLAYERS) {
+    send(ws, { t: 'error', message: 'Arena is full (' + MAX_PLAYERS + ' players).' });
+    ws.close(1013, 'Server full');
+    return;
+  }
+
+  const id = crypto.randomUUID().slice(0, 8);
+  const sp = pickSpawn();
+  const p = {
+    id,
+    ws,
+    accountId: null,
+    isAdmin: false,
+    flying: false,
+    godMode: false,
+    lastChatMs: 0,
+    name: 'Guest' + id.slice(0, 3).toUpperCase(),
+    skin: sanitizeSkin(DEFAULT_SKIN),
+    x: sp.x, y: sp.y, z: sp.z,
+    vx: 0, vy: 0, vz: 0,
+    yaw: sp.yaw,
+    hp: COMBAT.MAX_HP,
+    score: 0, kos: 0, deaths: 0, streak: 0,
+    grounded: true,
+    climbing: false,
+    swordEquipped: true,
+    emote: null,
+    comboStep: 0,
+    alive: true,
+    lastAttackMs: 0,
+    lastHurtMs: 0,
+    lastAttackerId: null,
+    respawnAt: 0,
+    lastSeenMs: Date.now()
+  };
+
+  players.set(id, p);
+
+  send(ws, {
+    t: 'welcome',
+    id,
+    serverTimeSec: (Date.now() - SERVER_START_MS) / 1000,
+    self: serializePlayer(p),
+    players: Array.from(players.values()).map(serializePlayer),
+    globalBoard: store.getLeaderboard(50)
+  });
+
+  broadcast({ t: 'join', player: serializePlayer(p) }, id);
+  sendLiveLeaderboard();
+
+  ws.on('message', (raw) => {
+    let msg;
+    try { msg = JSON.parse(raw.toString()); } catch (_) { return; }
+    if (!msg || typeof msg !== 'object') return;
+    p.lastSeenMs = Date.now();
+
+    switch (msg.t) {
+      case 'hello': {
+        if (msg.token) {
+          const user = store.getUserByToken(msg.token);
+          if (user) {
+            p.accountId = user.id;
+            p.isAdmin = isUsernameAdmin(user.username);
+            p.name = user.username;
+            p.skin = sanitizeSkin(user.skin);
+            p.score = user.score || 0;
+            p.kos = user.kos || 0;
+            p.deaths = user.deaths || 0;
+            send(ws, { t: 'account_update', user: store.publicUser(user) });
+          } else {
+            p.accountId = null;
+            p.isAdmin = false;
+          }
+        }
+        if (!p.accountId) {
+          if (msg.name !== undefined) p.name = sanitizeName(msg.name);
+          if (msg.skin !== undefined) p.skin = sanitizeSkin(msg.skin, p.skin);
+        }
+        broadcast({ t: 'profile', id: p.id, name: p.name, skin: p.skin, isGuest: !p.accountId, isAdmin: Boolean(p.isAdmin) });
+        sendLiveLeaderboard();
+        break;
+      }
+      case 'skin': {
+        const nextSkin = sanitizeSkin(msg.skin, p.skin);
+        p.skin = nextSkin;
+        if (p.accountId) {
+          const updated = store.updateSkin(p.accountId, nextSkin);
+          if (updated) send(ws, { t: 'account_update', user: updated });
+          broadcastGlobalLeaderboard();
+        }
+        broadcast({ t: 'profile', id: p.id, name: p.name, skin: p.skin, isGuest: !p.accountId, isAdmin: Boolean(p.isAdmin) });
+        break;
+      }
+      case 'logout': {
+        p.accountId = null;
+        p.isAdmin = false;
+        p.flying = false;
+        p.godMode = false;
+        p.score = 0; p.kos = 0; p.deaths = 0; p.streak = 0;
+        p.name = sanitizeName(msg.name || ('Guest' + p.id.slice(0, 3).toUpperCase()));
+        broadcast({ t: 'profile', id: p.id, name: p.name, skin: p.skin, isGuest: true });
+        sendLiveLeaderboard();
+        break;
+      }
+      case 'state': {
+        if (!p.alive) return;
+        p.x = clampNum(msg.x, -400, 400, p.x);
+        p.y = clampNum(msg.y, -400, 400, p.y);
+        p.z = clampNum(msg.z, -400, 400, p.z);
+        p.vx = clampNum(msg.vx, -120, 120, 0);
+        p.vy = clampNum(msg.vy, -300, 150, 0);
+        p.vz = clampNum(msg.vz, -120, 120, 0);
+        p.yaw = clampNum(msg.yaw, -100, 100, p.yaw);
+        p.grounded = Boolean(msg.grounded);
+        p.climbing = Boolean(msg.climbing);
+        if (p.isAdmin && msg.flying !== undefined) p.flying = Boolean(msg.flying);
+        p.swordEquipped = msg.swordEquipped !== false;
+        p.emote = (msg.emote === 'wave' || msg.emote === 'dance' || msg.emote === 'flip') ? msg.emote : null;
+        if (msg.y < COMBAT.VOID_Y) {
+          const killer = p.lastAttackerId ? players.get(p.lastAttackerId) : null;
+          handleKO(p, killer && (Date.now() - p.lastHurtMs < 8000) ? killer : null, 'void');
+        }
+        break;
+      }
+      case 'attack': {
+        p.comboStep = msg.comboStep ? 1 : 0;
+        resolveServerAttack(p, msg.kind === 'lunge' ? 'lunge' : 'slash', msg.yaw);
+        break;
+      }
+      case 'respawn': {
+        respawnPlayer(p);
+        break;
+      }
+      case 'prefs': {
+        if (p.accountId) {
+          const updated = store.updatePrefs(p.accountId, msg.prefs);
+          if (updated) send(ws, { t: 'account_update', user: updated });
+        }
+        break;
+      }
+      case 'chat': {
+        const now = Date.now();
+        if (now - p.lastChatMs < 350) break; // gentle anti-spam
+        p.lastChatMs = now;
+        const text = String(msg.text || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 140);
+        if (!text) break;
+
+        // Admin slash commands
+        if (text.startsWith('/')) {
+          if (!p.isAdmin) {
+            send(ws, { t: 'system', text: 'Admin powers required for commands.' });
+            break;
+          }
+          const parts = text.slice(1).trim().split(/\s+/);
+          const cmd = (parts[0] || '').toLowerCase();
+          const arg1 = parts[1] || '';
+          const rest = parts.slice(1).join(' ');
+          const findTarget = (q) => {
+            if (!q) return null;
+            const lq = q.toLowerCase();
+            for (const other of players.values()) {
+              if (other.name.toLowerCase() === lq || other.name.toLowerCase().startsWith(lq)) return other;
+            }
+            return null;
+          };
+
+          if (cmd === 'fly') {
+            p.flying = !p.flying;
+            send(ws, { t: 'admin_state', flying: p.flying, godMode: p.godMode });
+            send(ws, { t: 'system', text: p.flying ? 'Fly mode ON (Space up, Shift down).' : 'Fly mode OFF.' });
+          } else if (cmd === 'god') {
+            p.godMode = !p.godMode;
+            send(ws, { t: 'admin_state', flying: p.flying, godMode: p.godMode });
+            send(ws, { t: 'system', text: p.godMode ? 'God mode ON (invincible).' : 'God mode OFF.' });
+          } else if (cmd === 'heal') {
+            p.hp = COMBAT.MAX_HP;
+            send(ws, { t: 'system', text: 'Healed to 100 HP.' });
+          } else if (cmd === 'speed') {
+            const spd = clampNum(arg1, 4, 80, 16);
+            send(ws, { t: 'admin_state', flying: p.flying, godMode: p.godMode, walkSpeed: spd });
+            send(ws, { t: 'system', text: `WalkSpeed set to ${spd}.` });
+          } else if (cmd === 'tp') {
+            const tgt = findTarget(arg1);
+            if (!tgt) { send(ws, { t: 'system', text: `Player "${arg1}" not found.` }); break; }
+            p.x = tgt.x; p.y = tgt.y + 1; p.z = tgt.z + 3;
+            send(ws, { t: 'respawn', id: p.id, x: p.x, y: p.y, z: p.z, yaw: p.yaw, hp: p.hp });
+            send(ws, { t: 'system', text: `Teleported to ${tgt.name}.` });
+          } else if (cmd === 'kick') {
+            const tgt = findTarget(arg1);
+            if (!tgt || tgt.id === p.id) { send(ws, { t: 'system', text: `Cannot kick "${arg1}".` }); break; }
+            send(tgt.ws, { t: 'error', message: `Kicked by admin ${p.name}.` });
+            tgt.ws.close(4000, 'Kicked by admin');
+            broadcast({ t: 'system', text: `${tgt.name} was kicked by ${p.name}.` });
+          } else if (cmd === 'smite') {
+            const tgt = findTarget(arg1);
+            if (!tgt) { send(ws, { t: 'system', text: `Player "${arg1}" not found.` }); break; }
+            broadcast({ t: 'smite_fx', x: tgt.x, y: tgt.y, z: tgt.z });
+            handleKO(tgt, p, 'smite');
+            broadcast({ t: 'system', text: `${p.name} smote ${tgt.name}!` });
+          } else if (cmd === 'announce') {
+            if (!rest) break;
+            broadcast({ t: 'announce', text: rest.slice(0, 100), from: p.name });
+            broadcast({ t: 'system', text: `[ADMIN ${p.name}]: ${rest.slice(0, 100)}` });
+          } else {
+            send(ws, { t: 'system', text: 'Commands: /fly /god /heal /speed <n> /tp <user> /kick <user> /smite <user> /announce <msg>' });
+          }
+          break;
+        }
+
+        broadcast({
+          t: 'chat',
+          id: p.id,
+          name: p.name,
+          isAdmin: Boolean(p.isAdmin),
+          color: p.skin.torso,
+          text,
+          ts: now
+        });
+        break;
+      }
+      case 'admin_cmd': {
+        if (!p.isAdmin) break;
+        if (msg.cmd === 'fly') {
+          p.flying = Boolean(msg.value !== undefined ? msg.value : !p.flying);
+          send(ws, { t: 'admin_state', flying: p.flying, godMode: p.godMode });
+        } else if (msg.cmd === 'god') {
+          p.godMode = Boolean(msg.value !== undefined ? msg.value : !p.godMode);
+          send(ws, { t: 'admin_state', flying: p.flying, godMode: p.godMode });
+        } else if (msg.cmd === 'heal') {
+          p.hp = COMBAT.MAX_HP;
+        } else if (msg.cmd === 'speed') {
+          const spd = clampNum(msg.value, 4, 80, 16);
+          send(ws, { t: 'admin_state', flying: p.flying, godMode: p.godMode, walkSpeed: spd });
+        }
+        break;
+      }
+      case 'ping': {
+        send(ws, { t: 'pong', ts: msg.ts, serverTimeSec: (Date.now() - SERVER_START_MS) / 1000 });
+        break;
+      }
+    }
+  });
+
+  ws.on('close', () => {
+    players.delete(id);
+    broadcast({ t: 'leave', id });
+    sendLiveLeaderboard();
+  });
+
+  ws.on('error', () => {
+    ws.terminate();
+  });
+});
+
+// ---------------- Fixed 20 Hz Broadcast Tick ----------------
+let lastTickMs = Date.now();
+setInterval(() => {
+  const now = Date.now();
+  const dt = Math.min(0.25, (now - lastTickMs) / 1000);
+  lastTickMs = now;
+  if (players.size === 0) return;
+
+  const snap = [];
+  for (const p of players.values()) {
+    if (!p.alive && p.respawnAt > 0 && now >= p.respawnAt) respawnPlayer(p);
+    if (p.alive && p.hp < COMBAT.MAX_HP && now - p.lastHurtMs > COMBAT.REGEN_DELAY_MS) {
+      p.hp = Math.min(COMBAT.MAX_HP, p.hp + COMBAT.REGEN_PER_SEC * dt);
+    }
+    snap.push(serializePlayer(p));
+  }
+
+  broadcast({
+    t: 'snapshot',
+    serverTimeSec: (now - SERVER_START_MS) / 1000,
+    players: snap
+  });
+}, 50);
+
+// Flush DB cleanly on shutdown
+process.on('SIGINT', () => { store.flush(); process.exit(0); });
+process.on('SIGTERM', () => { store.flush(); process.exit(0); });
+
+// Cleanup stale sockets every 30s
+setInterval(() => {
+  const now = Date.now();
+  for (const [id, p] of players) {
+    if (now - p.lastSeenMs > 45000) {
+      p.ws.terminate();
+      players.delete(id);
+      broadcast({ t: 'leave', id });
+    }
+  }
+}, 30000);
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`SFOTH IV Multiplayer server listening on http://localhost:${PORT} (ws://localhost:${PORT}/ws)`);
+});
