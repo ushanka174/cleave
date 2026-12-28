@@ -185,7 +185,7 @@
       } else {
         if (loggedOutBox) loggedOutBox.classList.remove('hidden');
         if (loggedInBox) loggedInBox.classList.add('hidden');
-        if (accBtnText) accBtnText.textContent = 'Account';
+        if (accBtnText) accBtnText.textContent = 'Account / Skin';
         if (nameInput) { nameInput.disabled = false; }
       }
     }
@@ -500,6 +500,9 @@
       }, { passive: false });
 
       document.getElementById('attackBtn').addEventListener('click', () => toggleSwordEquip());
+      const emBtn = document.getElementById('emoteMenuBtn');
+      const emDrawer = document.getElementById('emoteDrawer');
+      if (emBtn && emDrawer) emBtn.addEventListener('click', () => emDrawer.classList.toggle('hidden'));
       document.getElementById('emoteWaveBtn').addEventListener('click', () => triggerEmote('wave'));
       document.getElementById('emoteDanceBtn').addEventListener('click', () => triggerEmote('dance'));
       document.getElementById('emoteFlipBtn').addEventListener('click', () => triggerEmote('flip'));
@@ -669,6 +672,7 @@
         if (isSkin) syncSkinPickers();
       };
       if (accBtn && accModal) accBtn.addEventListener('click', () => {
+        const hp = document.getElementById('helpPanel'); if (hp) hp.classList.add('hidden');
         accModal.classList.toggle('hidden');
         updateAccountUI();
         syncSkinPickers();
@@ -830,7 +834,6 @@
       playerRig = createR6RigInstance(LOOKS[lookIdx]);
       scene.add(playerRig.root);
       applyCustomSkin(currentSkin, false);
-      createTrainingDummy();
       bindEvents();
       updateHpHud();
       updateScoreHud();
