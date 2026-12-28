@@ -496,10 +496,24 @@
 
     function bindEvents() {
       const canvas = document.getElementById('gameCanvas');
-      window.addEventListener('resize', () => {
-        camera.aspect = window.innerWidth / window.innerHeight;
+      function updateCameraProjection() {
+        const w = window.innerWidth;
+        const h = Math.max(1, window.innerHeight);
+        const aspect = w / h;
+        const maxHFovRad = THREE.MathUtils.degToRad(90);
+        const hBoundedVFov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(maxHFovRad / 2) / Math.max(0.4, aspect)));
+        const nextFov = aspect > 1.5
+          ? Math.min(58, hBoundedVFov)
+          : Math.min(68, Math.max(58, 58 + (1.2 - aspect) * 14));
+        camera.fov = THREE.MathUtils.clamp(nextFov, 44, 68);
+        camera.aspect = aspect;
         camera.updateProjectionMatrix();
-        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setSize(w, h);
+      }
+      window.addEventListener('resize', updateCameraProjection);
+      window.addEventListener('orientationchange', () => {
+        updateCameraProjection();
+        setTimeout(updateCameraProjection, 140);
       });
       window.addEventListener('keydown', e => {
         if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
@@ -538,7 +552,12 @@
         }
       });
       window.addEventListener('keyup', e => { keys[e.code] = false; });
-      window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+      window.addEventListener('blur', () => {
+        for (const k in keys) keys[k] = false;
+        camState.dragging = false;
+        activePointerId = null;
+        if (typeof resetJoy === 'function') resetJoy();
+      });
 
       // Left-click attacks; drag (right-click or >6px left drag) orbits camera (pointerId-isolated for multi-touch)
       let downX = 0, downY = 0, moved = false, btn = 0, activePointerId = null;
@@ -609,24 +628,79 @@
         showToast('Position Reset');
       });
 
-      // Analog Joystick
+      // Analog Joystick (thumb-relative origin eliminates off-center left drift on horizontal/landscape view)
       const joyBase = document.getElementById('joystickBase'), joyKnob = document.getElementById('joystickKnob');
-      let joyId = null; const MAX_R = 38, DZ = 0.12;
+      let joyId = null, joyOriginX = 0, joyOriginY = 0;
+      const MAX_R = 40, DZ = 0.16, SNAP_RAD = (7 * Math.PI) / 180;
       function updateJoy(cx, cy) {
-        const r = joyBase.getBoundingClientRect();
-        let dx = cx - (r.left + r.width/2), dy = cy - (r.top + r.height/2);
+        let dx = cx - joyOriginX;
+        let dy = cy - joyOriginY;
         const dist = Math.hypot(dx, dy);
-        if (dist > MAX_R) { dx = (dx/dist)*MAX_R; dy = (dy/dist)*MAX_R; }
+        if (dist > MAX_R) {
+          dx = (dx / dist) * MAX_R;
+          dy = (dy / dist) * MAX_R;
+        }
         joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
-        const norm = Math.min(1, dist/MAX_R);
-        if (norm < DZ) { touch.joyX = 0; touch.joyY = 0; }
-        else { const s = (norm-DZ)/(1-DZ); touch.joyX = (dx/(dist||1))*s; touch.joyY = (dy/(dist||1))*s; }
+        const norm = Math.min(1, dist / MAX_R);
+        if (norm < DZ) {
+          touch.joyX = 0;
+          touch.joyY = 0;
+          return;
+        }
+        const raw = (norm - DZ) / (1 - DZ);
+        const s = Math.pow(raw, 1.3);
+        let nx = dx / (dist || 1);
+        let ny = dy / (dist || 1);
+        // Subtle cardinal detent keeps straight forward/back/left/right rock-steady with no sideways drift
+        const ang = Math.atan2(ny, nx);
+        const nearestCard = Math.round(ang / (Math.PI / 2)) * (Math.PI / 2);
+        if (Math.abs(ang - nearestCard) < SNAP_RAD) {
+          nx = Math.cos(nearestCard);
+          ny = Math.sin(nearestCard);
+        }
+        touch.joyX = nx * s;
+        touch.joyY = ny * s;
       }
-      joyBase.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); AudioFX.unlock(); joyId = e.pointerId; joyBase.setPointerCapture(e.pointerId); joyBase.classList.add('active'); updateJoy(e.clientX, e.clientY); });
-      joyBase.addEventListener('pointermove', e => { if (e.pointerId !== joyId) return; e.preventDefault(); e.stopPropagation(); updateJoy(e.clientX, e.clientY); });
-      const resetJoy = e => { if (e && joyId !== null && e.pointerId !== joyId) return; joyId = null; joyBase.classList.remove('active'); joyKnob.style.transform = 'translate(0,0)'; touch.joyX = 0; touch.joyY = 0; };
+      function resetJoy(e) {
+        if (e && e.pointerId !== undefined && joyId !== null && e.pointerId !== joyId) return;
+        joyId = null;
+        joyBase.classList.remove('active');
+        joyKnob.style.transform = 'translate(0,0)';
+        touch.joyX = 0;
+        touch.joyY = 0;
+      }
+      joyBase.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        AudioFX.unlock();
+        if (joyId !== null) return;
+        joyId = e.pointerId;
+        joyOriginX = e.clientX;
+        joyOriginY = e.clientY;
+        try { joyBase.setPointerCapture(e.pointerId); } catch (_) {}
+        joyBase.classList.add('active');
+        joyKnob.style.transform = 'translate(0,0)';
+        touch.joyX = 0;
+        touch.joyY = 0;
+      });
+      joyBase.addEventListener('pointermove', e => {
+        if (e.pointerId !== joyId) return;
+        e.preventDefault();
+        e.stopPropagation();
+        updateJoy(e.clientX, e.clientY);
+      });
       joyBase.addEventListener('pointerup', resetJoy);
       joyBase.addEventListener('pointercancel', resetJoy);
+      joyBase.addEventListener('lostpointercapture', resetJoy);
+      window.addEventListener('resize', () => resetJoy());
+      window.addEventListener('orientationchange', () => resetJoy());
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          resetJoy();
+          camState.dragging = false;
+          activePointerId = null;
+        }
+      });
 
       const jb = document.getElementById('tJump');
       jb.addEventListener('pointerdown', e => { e.preventDefault(); AudioFX.unlock(); player.jumpBuffer = 0.14; jb.classList.add('pressed'); });
@@ -986,6 +1060,16 @@
       scene.fog = new THREE.FogExp2(0xe89448, 0.0011);
       camera = new THREE.PerspectiveCamera(58, window.innerWidth/window.innerHeight, 0.1, 700);
       camera.position.set(0, 8, -32);
+      {
+        const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+        const maxHFovRad = THREE.MathUtils.degToRad(90);
+        const hBoundedVFov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(maxHFovRad / 2) / Math.max(0.4, aspect)));
+        camera.fov = THREE.MathUtils.clamp(
+          aspect > 1.5 ? Math.min(58, hBoundedVFov) : Math.min(68, Math.max(58, 58 + (1.2 - aspect) * 14)),
+          44, 68
+        );
+        camera.updateProjectionMatrix();
+      }
 
       initR6Assets();
       initSwordAsset();

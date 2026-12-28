@@ -110,9 +110,23 @@
       background: var(--ui-accent); color: #14171c; transform: translateY(2px); box-shadow: none;
     }
 
-    #touchControls { display: none; }
+    #touchControls {
+      display: none;
+      left: max(16px, env(safe-area-inset-left));
+      right: max(16px, env(safe-area-inset-right));
+      bottom: max(60px, calc(env(safe-area-inset-bottom) + 48px));
+    }
     #touchControls.force-show { display: flex; }
     @media (pointer: coarse) { #touchControls { display: flex; } }
+    @media (orientation: landscape) and (max-height: 540px) {
+      #touchControls {
+        left: max(22px, calc(env(safe-area-inset-left) + 12px));
+        right: max(22px, calc(env(safe-area-inset-right) + 12px));
+        bottom: max(18px, calc(env(safe-area-inset-bottom) + 12px));
+      }
+      .joystick-base { width: 102px; height: 102px; }
+      .joystick-knob { width: 44px; height: 44px; margin: -22px 0 0 -22px; }
+    }
     #toast { transition: opacity 160ms ease, transform 160ms ease; }
 
 /* Damage numbers floating over players */

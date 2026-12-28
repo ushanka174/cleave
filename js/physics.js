@@ -139,8 +139,8 @@
       // Classic Roblox R6 instant responsive movement at WalkSpeed + impulse
       const spd = player.walkSpeed || 16;
       if (mag > 0.05) {
-        player.vel.x = moveX * spd + player.lungeVelX;
-        player.vel.z = moveZ * spd + player.lungeVelZ;
+        player.vel.x = moveX * spd * mag + player.lungeVelX;
+        player.vel.z = moveZ * spd * mag + player.lungeVelZ;
       } else {
         const stopRate = player.grounded ? 28 : 10;
         const baseVx = player.vel.x - player.lungeVelX;

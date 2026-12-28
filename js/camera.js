@@ -38,7 +38,7 @@
       const headX = player.pos.x;
       const headY = player.pos.y + 3.6;
       const headZ = player.pos.z;
-      const dzH = 0.22;
+      const dzH = 0.08;
       const dzV = 0.08; // Tight vertical tracking so jumps, climbing, and drops follow smoothly like real Roblox
 
       const offX = headX - camState.anchor.x;
@@ -48,20 +48,20 @@
       if (Math.abs(offZ) > dzH) camState.anchor.z += offZ - Math.sign(offZ) * dzH;
       if (Math.abs(offY) > dzV) camState.anchor.y += offY - Math.sign(offY) * dzV;
 
-      // 2. Smooth velocity look-ahead (leads slightly ahead of travel, decays back to 0 when stopped)
+      // 2. Subtle velocity look-ahead (tight cap prevents drifting away from player on horizontal runs)
       const hSpeed = Math.hypot(player.vel.x, player.vel.z);
-      const maxLead = 2.0;
-      const leadScale = hSpeed > 1.2 ? Math.min(1, hSpeed / 16) * maxLead / hSpeed : 0;
+      const maxLead = 0.55;
+      const leadScale = hSpeed > 1.8 ? Math.min(1, hSpeed / 16) * maxLead / hSpeed : 0;
       const targetLX = player.vel.x * leadScale;
       const targetLZ = player.vel.z * leadScale;
-      const leadLambda = leadScale > 0 ? 5.5 : 4.2;
+      const leadLambda = leadScale > 0 ? 5.5 : 7.0;
       const leadAlpha = 1 - Math.exp(-leadLambda * dt);
       camState.lookAhead.x += (targetLX - camState.lookAhead.x) * leadAlpha;
       camState.lookAhead.z += (targetLZ - camState.lookAhead.z) * leadAlpha;
 
       // 3. Per-axis frame-rate-independent exponential damping
-      //    Horizontal stays tight (12); vertical tracks crisply on jumps, climbs, and falls (14–18)
-      const aH = 1 - Math.exp(-12 * dt);
+      //    Horizontal stays locked tight (18); vertical tracks crisply on jumps, climbs, and falls (14–18)
+      const aH = 1 - Math.exp(-18 * dt);
       const vLambda = (player.climbing || player.vel.y < -25) ? 18 : 14; // Responsive vertical follow across jumps & falls
       const aV = 1 - Math.exp(-vLambda * dt);
       camState.focus.x += ((camState.anchor.x + camState.lookAhead.x) - camState.focus.x) * aH;
@@ -71,6 +71,10 @@
       const zoomAlpha = 1 - Math.exp(-10 * dt);
       camState.dist += (camState.targetDist - camState.dist) * zoomAlpha;
 
+      // Slightly tighter horizontal pullback at low/horizontal camera pitch so character stays framed close
+      const pitchFactor = 0.80 + 0.20 * Math.abs(Math.sin(camState.pitch));
+      const desiredDist = camState.dist * pitchFactor;
+
       // 4. Spherical offset from zero-lag mouse yaw/pitch (no input lag on rotation!)
       const cosP = Math.cos(camState.pitch);
       const dx = Math.sin(camState.yaw) * cosP;
@@ -78,7 +82,7 @@
       const dz = Math.cos(camState.yaw) * cosP;
 
       // 5. Spring-arm collision avoidance (ignore vanished tiles & tiny ladder rungs so thin parts don't spasm zoom)
-      let hitDist = camState.dist;
+      let hitDist = desiredDist;
       const ox = camState.focus.x, oy = camState.focus.y, oz = camState.focus.z;
       for (let i = 0; i < platforms.length; i++) {
         const p = platforms[i];
@@ -89,8 +93,8 @@
       }
       hitDist = Math.max(3.6, hitDist);
 
-      // Asymmetric collision return: fast pull-in (~0.05s), slow smooth ease-out (~0.4s)
-      const colLambda = hitDist < camState.collisionDist ? 38 : 5.5;
+      // Asymmetric collision return: fast pull-in (~0.05s), smooth ease-out without excessive overshoot
+      const colLambda = hitDist < camState.collisionDist ? 38 : 8.0;
       camState.collisionDist += (hitDist - camState.collisionDist) * (1 - Math.exp(-colLambda * dt));
 
       let shakeX = 0, shakeY = 0;
