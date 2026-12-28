@@ -1,6 +1,7 @@
-// Lightweight persistent JSON store for SFOTH IV accounts, custom R6 skins, and all-time scores.
-// Zero native dependencies — uses Node's built-in fs + crypto.scryptSync.
-// Set DATA_DIR to a mounted volume (e.g. Render Disk, Railway Volume, Fly Volume) for durability.
+// Persistent store for SFOTH IV accounts, custom R6 skins, preferences, and scores.
+// - If SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set: syncs to Supabase Postgres
+//   using Node's built-in fetch (zero extra npm dependencies!).
+// - Otherwise: falls back to local DATA_DIR/sfoth-data.json for local testing.
 
 const fs = require('fs');
 const path = require('path');
@@ -9,6 +10,10 @@ const crypto = require('crypto');
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, '..', 'data'));
 const DB_FILE = path.join(DATA_DIR, 'sfoth-data.json');
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+
+const SUPABASE_URL = String(process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+const SUPABASE_KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+const USE_SUPABASE = Boolean(SUPABASE_URL && SUPABASE_KEY);
 
 const DEFAULT_PREFS = {
   autoJumpMode: 'auto',
@@ -87,15 +92,76 @@ function verifyPassword(password, stored) {
   return crypto.timingSafeEqual(derived, storedBuf);
 }
 
+async function sbFetch(endpoint, options = {}) {
+  const headers = Object.assign({
+    apikey: SUPABASE_KEY,
+    'Content-Type': 'application/json'
+  }, options.headers || {});
+  if (!SUPABASE_KEY.startsWith('sb_secret_')) {
+    headers.Authorization = `Bearer ${SUPABASE_KEY}`;
+  }
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${endpoint}`, Object.assign({}, options, { headers }));
+  if (!res.ok) {
+    const txt = await res.text().catch(() => '');
+    throw new Error(`Supabase ${endpoint} (${res.status}): ${txt}`);
+  }
+  const ct = res.headers.get('content-type') || '';
+  return ct.includes('application/json') ? res.json() : null;
+}
+
 class Store {
   constructor() {
     this.data = { users: {}, sessions: {} };
     this.dirty = false;
     this.saveTimer = null;
-    this.load();
+    this.ready = false;
+    this.mode = USE_SUPABASE ? 'supabase' : 'json';
+    if (!USE_SUPABASE) this.loadLocal();
   }
 
-  load() {
+  async init() {
+    if (USE_SUPABASE) {
+      try {
+        const [users, sessions] = await Promise.all([
+          sbFetch('sfoth_users?select=*'),
+          sbFetch('sfoth_sessions?select=*')
+        ]);
+        this.data.users = {};
+        this.data.sessions = {};
+        for (const row of (users || [])) {
+          this.data.users[row.id] = {
+            id: row.id,
+            username: row.username,
+            usernameKey: row.username_key,
+            passwordHash: row.password_hash,
+            skin: sanitizeSkin(row.skin),
+            prefs: sanitizePrefs(row.prefs),
+            score: row.score || 0,
+            kos: row.kos || 0,
+            deaths: row.deaths || 0,
+            bestStreak: row.best_streak || 0,
+            createdAt: row.created_at
+          };
+        }
+        const now = Date.now();
+        for (const s of (sessions || [])) {
+          if (s.expires_at >= now && this.data.users[s.user_id]) {
+            this.data.sessions[s.token] = { userId: s.user_id, expiresAt: Number(s.expires_at) };
+          }
+        }
+        this.ready = true;
+        console.log(`[DB] Connected to Supabase (${Object.keys(this.data.users).length} accounts, ${Object.keys(this.data.sessions).length} active sessions)`);
+      } catch (err) {
+        console.error('[DB] Supabase load failed:', err.message);
+        console.error('[DB] Check SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and run supabase-schema.sql');
+      }
+    } else {
+      this.ready = true;
+      console.log(`[DB] Using local JSON file (${DB_FILE})`);
+    }
+  }
+
+  loadLocal() {
     try {
       fs.mkdirSync(DATA_DIR, { recursive: true });
       if (fs.existsSync(DB_FILE)) {
@@ -113,6 +179,7 @@ class Store {
   }
 
   scheduleSave() {
+    if (USE_SUPABASE) return;
     this.dirty = true;
     if (this.saveTimer) return;
     this.saveTimer = setTimeout(() => {
@@ -122,7 +189,7 @@ class Store {
   }
 
   flush() {
-    if (!this.dirty) return;
+    if (USE_SUPABASE || !this.dirty) return;
     this.dirty = false;
     try {
       fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -133,6 +200,43 @@ class Store {
       console.error('Failed to save DB file:', err.message);
       this.dirty = true;
     }
+  }
+
+  _syncUser(u) {
+    if (!USE_SUPABASE || !u) return;
+    sbFetch('sfoth_users?on_conflict=id', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify({
+        id: u.id,
+        username: u.username,
+        username_key: u.usernameKey,
+        password_hash: u.passwordHash,
+        skin: u.skin,
+        prefs: u.prefs,
+        score: u.score || 0,
+        kos: u.kos || 0,
+        deaths: u.deaths || 0,
+        best_streak: u.bestStreak || 0,
+        created_at: u.createdAt
+      })
+    }).catch(err => console.error('[DB] syncUser failed:', err.message));
+  }
+
+  _syncSession(token, userId, expiresAt) {
+    if (!USE_SUPABASE) return;
+    sbFetch('sfoth_sessions?on_conflict=token', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify({ token, user_id: userId, expires_at: expiresAt })
+    }).catch(err => console.error('[DB] syncSession failed:', err.message));
+  }
+
+  _deleteSession(token) {
+    if (!USE_SUPABASE) return;
+    sbFetch(`sfoth_sessions?token=eq.${encodeURIComponent(token)}`, {
+      method: 'DELETE'
+    }).catch(err => console.error('[DB] deleteSession failed:', err.message));
   }
 
   pruneSessions() {
@@ -165,10 +269,9 @@ class Store {
 
   createSession(userId) {
     const token = crypto.randomBytes(32).toString('hex');
-    this.data.sessions[token] = {
-      userId,
-      expiresAt: Date.now() + SESSION_TTL_MS
-    };
+    const expiresAt = Date.now() + SESSION_TTL_MS;
+    this.data.sessions[token] = { userId, expiresAt };
+    this._syncSession(token, userId, expiresAt);
     this.scheduleSave();
     return token;
   }
@@ -201,6 +304,7 @@ class Store {
       createdAt: new Date().toISOString()
     };
     this.data.users[id] = user;
+    this._syncUser(user);
     const token = this.createSession(id);
     this.flush();
     return { ok: true, token, user: this.publicUser(user) };
@@ -220,6 +324,7 @@ class Store {
   logout(token) {
     if (token && this.data.sessions[token]) {
       delete this.data.sessions[token];
+      this._deleteSession(token);
       this.scheduleSave();
     }
   }
@@ -230,17 +335,18 @@ class Store {
     if (!sess) return null;
     if (sess.expiresAt < Date.now()) {
       delete this.data.sessions[token];
+      this._deleteSession(token);
       this.scheduleSave();
       return null;
     }
-    const user = this.data.users[sess.userId];
-    return user || null;
+    return this.data.users[sess.userId] || null;
   }
 
   updatePrefs(userId, prefsRaw) {
     const user = this.data.users[userId];
     if (!user) return null;
     user.prefs = sanitizePrefs(prefsRaw, user.prefs || DEFAULT_PREFS);
+    this._syncUser(user);
     this.scheduleSave();
     return this.publicUser(user);
   }
@@ -249,6 +355,7 @@ class Store {
     const user = this.data.users[userId];
     if (!user) return null;
     user.skin = sanitizeSkin(skinRaw, user.skin || DEFAULT_SKIN);
+    this._syncUser(user);
     this.scheduleSave();
     return this.publicUser(user);
   }
@@ -260,6 +367,7 @@ class Store {
     user.score = (user.score || 0) + Math.max(0, Math.floor(points));
     user.kos = (user.kos || 0) + 1;
     if (currentStreak > (user.bestStreak || 0)) user.bestStreak = currentStreak;
+    this._syncUser(user);
     this.scheduleSave();
     return this.publicUser(user);
   }
@@ -269,6 +377,7 @@ class Store {
     const user = this.data.users[victimUserId];
     if (!user) return null;
     user.deaths = (user.deaths || 0) + 1;
+    this._syncUser(user);
     this.scheduleSave();
     return this.publicUser(user);
   }
