@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: sfoth-iv-multiplayer
+    name: sfoth-multiplayer
     runtime: node
     plan: free
     buildCommand: npm install
