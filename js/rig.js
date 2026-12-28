@@ -148,18 +148,19 @@
       const tr=(hexColor>>16)&255, tg=(hexColor>>8)&255, tb=hexColor&255;
       for (let i = 0; i < d.length; i += 4) {
         const lum = (d[i]+d[i+1]+d[i+2])/3;
-        const a = Math.min(1, Math.max(0, (lum - 18)/110));
+        // Exact 1.0 match for skin background pixels (no unintended darkening); preserve dark face lines
+        const a = lum >= 90 ? 1 : Math.max(0, (lum - 16) / 74);
         d[i]=Math.round(tr*a); d[i+1]=Math.round(tg*a); d[i+2]=Math.round(tb*a);
       }
       ctx.putImageData(id, 0, 0);
       const tex = new THREE.CanvasTexture(c);
-      tex.flipY = false; tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4;
+      tex.flipY = false; tex.encoding = THREE.LinearEncoding; tex.anisotropy = 4;
       return tex;
     }
 
     function createR6RigInstance(look) {
       const mats = {
-        head: new THREE.MeshStandardMaterial({ map: origHeadTexture, color: 0xffffff, roughness: 0.52, metalness: 0.05, side: THREE.DoubleSide }),
+        head: new THREE.MeshStandardMaterial({ map: origHeadTexture, color: 0xffffff, roughness: 0.45, metalness: 0.07, side: THREE.DoubleSide }),
         torso: new THREE.MeshStandardMaterial({ color: look.torso, roughness: 0.45, metalness: 0.07, side: THREE.DoubleSide }),
         leftArm: new THREE.MeshStandardMaterial({ color: look.leftArm, roughness: 0.45, metalness: 0.07, side: THREE.DoubleSide }),
         rightArm: new THREE.MeshStandardMaterial({ color: look.rightArm, roughness: 0.45, metalness: 0.07, side: THREE.DoubleSide }),
