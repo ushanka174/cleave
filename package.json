@@ -1,0 +1,16 @@
+{
+  "name": "sfoth-iv-multiplayer",
+  "version": "1.0.0",
+  "description": "SFOTH IV (R6) 3D sword fighting arena with WebSocket multiplayer server",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js",
+    "dev": "node --watch server/server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
