@@ -78,20 +78,13 @@ const NetClient = {
 
   getPlayerName() {
     if (this.user && this.user.username) return this.user.username;
-    try {
-      const saved = localStorage.getItem('sfoth_player_name');
-      if (saved && saved.trim()) return saved.trim().slice(0, 18);
-    } catch (_) {}
-    return 'Guest' + Math.floor(100 + Math.random() * 900);
+    if (this.myId) return 'Guest-' + this.myId.slice(0, 4).toUpperCase();
+    return 'Guest';
   },
 
-  setPlayerName(name) {
-    const clean = String(name || '').replace(/[^\w\s-]/g, '').trim().slice(0, 18) || 'Guest';
-    try { localStorage.setItem('sfoth_player_name', clean); } catch (_) {}
-    if (this.connected && !this.user) {
-      this.send({ t: 'hello', name: clean, skin: currentSkin });
-    }
-    return clean;
+  setPlayerName() {
+    // Guests cannot change their display name; sign up for an account to pick a username.
+    return this.getPlayerName();
   },
 
   async apiFetch(path, options = {}) {
@@ -268,15 +261,15 @@ const NetClient = {
     const dot = document.getElementById('netDot');
     const lbl = document.getElementById('netStatus');
     const cnt = document.getElementById('netCount');
-    if (lbl) lbl.textContent = text;
+    if (lbl) lbl.textContent = state === 'online' ? String(this.remotes.size + 1) : (state === 'connecting' ? '…' : 'Solo');
     if (dot) {
-      dot.className = 'w-2 h-2 rounded-full ' + (
+      dot.className = 'w-2 h-2 rounded-full shrink-0 ' + (
         state === 'online' ? 'bg-[#22c55e]' :
         state === 'connecting' ? 'bg-[#f5cd30] animate-pulse' :
         'bg-[#64748b]'
       );
     }
-    if (cnt) cnt.textContent = state === 'online' ? String(this.remotes.size + 1) : '1';
+    if (cnt) cnt.textContent = '';
   },
 
   getArenaTimeSec() {
