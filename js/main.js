@@ -1,0 +1,849 @@
+// UI helpers, combat triggers, input binding, main loop, and bootstrap
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0', '-translate-y-1');
+      el.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.remove('opacity-100', 'translate-y-0');
+        el.classList.add('opacity-0', '-translate-y-1');
+      }, 1500);
+    }
+
+
+    let lbMode = 'live';
+    let currentSkin = {
+      head: '#fcd5b5',
+      torso: '#dc2626',
+      leftArm: '#fcd5b5',
+      rightArm: '#fcd5b5',
+      leftLeg: '#1e293b',
+      rightLeg: '#1e293b'
+    };
+    try {
+      const savedSkin = JSON.parse(localStorage.getItem('sfoth_custom_skin') || 'null');
+      if (savedSkin && typeof savedSkin === 'object') {
+        Object.keys(currentSkin).forEach(k => {
+          if (typeof savedSkin[k] === 'string' && /^#[0-9a-fA-F]{6}$/.test(savedSkin[k])) {
+            currentSkin[k] = savedSkin[k].toLowerCase();
+          }
+        });
+      }
+    } catch (_) {}
+
+    function hexToInt(hex, fallback) {
+      return (typeof hex === 'string' && /^#[0-9a-fA-F]{6}$/.test(hex)) ? parseInt(hex.slice(1), 16) : fallback;
+    }
+
+    function syncSkinPickers() {
+      ['head','torso','leftArm','rightArm','leftLeg','rightLeg'].forEach(part => {
+        const el = document.getElementById('skin_' + part);
+        if (el) el.value = currentSkin[part];
+      });
+      const sw = document.getElementById('lookSwatch');
+      if (sw) sw.style.background = currentSkin.torso;
+    }
+
+    function applyCustomSkin(skin, persistLocal = true) {
+      if (!skin || typeof skin !== 'object') return;
+      ['head','torso','leftArm','rightArm','leftLeg','rightLeg'].forEach(k => {
+        if (typeof skin[k] === 'string' && /^#[0-9a-fA-F]{6}$/.test(skin[k])) {
+          currentSkin[k] = skin[k].toLowerCase();
+        }
+      });
+      if (playerRig) {
+        playerRig.applyHeadTint(hexToInt(currentSkin.head, 0xfcd5b5));
+        playerRig.mats.torso.color.setHex(hexToInt(currentSkin.torso, 0xdc2626));
+        playerRig.mats.leftArm.color.setHex(hexToInt(currentSkin.leftArm, 0xfcd5b5));
+        playerRig.mats.rightArm.color.setHex(hexToInt(currentSkin.rightArm, 0xfcd5b5));
+        playerRig.mats.leftLeg.color.setHex(hexToInt(currentSkin.leftLeg, 0x1e293b));
+        playerRig.mats.rightLeg.color.setHex(hexToInt(currentSkin.rightLeg, 0x1e293b));
+      }
+      if (persistLocal) {
+        try { localStorage.setItem('sfoth_custom_skin', JSON.stringify(currentSkin)); } catch (_) {}
+      }
+      syncSkinPickers();
+    }
+
+    function applyLook(index) {
+      const look = LOOKS[index];
+      const toHex = n => '#' + n.toString(16).padStart(6, '0');
+      applyCustomSkin({
+        head: toHex(look.head),
+        torso: toHex(look.torso),
+        leftArm: toHex(look.leftArm),
+        rightArm: toHex(look.rightArm),
+        leftLeg: toHex(look.leftLeg),
+        rightLeg: toHex(look.rightLeg)
+      }, true);
+      const lt = document.getElementById('lookText');
+      if (lt) lt.textContent = look.name;
+    }
+
+    function applySavedPrefs(prefs) {
+      if (!prefs || typeof prefs !== 'object') return;
+      if (prefs.autoJumpMode === 'auto' || prefs.autoJumpMode === 'on' || prefs.autoJumpMode === 'off') {
+        player.autoJumpMode = prefs.autoJumpMode;
+        const ajb = document.getElementById('autoJumpBtn');
+        const labels = { auto: 'Auto', on: 'On', off: 'Off' };
+        if (ajb) {
+          ajb.textContent = labels[player.autoJumpMode];
+          ajb.classList.toggle('active', player.autoJumpMode === 'on');
+        }
+      }
+      if (typeof prefs.forceShowJoy === 'boolean') {
+        touch.forceShow = prefs.forceShowJoy;
+        const tw = document.getElementById('touchControls');
+        const jt = document.getElementById('joyToggleBtn');
+        if (tw) tw.classList.toggle('force-show', touch.forceShow);
+        if (jt) {
+          jt.textContent = touch.forceShow ? 'On' : 'Auto';
+          jt.classList.toggle('active', touch.forceShow);
+        }
+      }
+      if (typeof prefs.muted === 'boolean') {
+        AudioFX.setMuted(prefs.muted);
+        const onI = document.getElementById('soundOnIcon');
+        const offI = document.getElementById('soundOffIcon');
+        if (onI) onI.classList.toggle('hidden', prefs.muted);
+        if (offI) offI.classList.toggle('hidden', !prefs.muted);
+      }
+      if (typeof prefs.camDist === 'number' && Number.isFinite(prefs.camDist)) {
+        camState.targetDist = THREE.MathUtils.clamp(prefs.camDist, 7, 36);
+      }
+    }
+
+    function saveCurrentPrefs() {
+      const prefs = {
+        autoJumpMode: player.autoJumpMode,
+        forceShowJoy: Boolean(touch.forceShow),
+        muted: Boolean(AudioFX.muted),
+        camDist: Number(camState.targetDist.toFixed(1))
+      };
+      if (typeof NetClient !== 'undefined') NetClient.savePrefs(prefs);
+      else try { localStorage.setItem('sfoth_prefs', JSON.stringify(prefs)); } catch (_) {}
+    }
+
+    function updateAdminUI() {
+      const isAdmin = Boolean(typeof NetClient !== 'undefined' && NetClient.user && NetClient.user.isAdmin);
+      const btn = document.getElementById('adminBtn');
+      const panel = document.getElementById('adminPanel');
+      if (btn) btn.classList.toggle('hidden', !isAdmin);
+      if (panel && !isAdmin) panel.classList.add('hidden');
+      const flyBtn = document.getElementById('adminFlyBtn');
+      const godBtn = document.getElementById('adminGodBtn');
+      if (flyBtn) {
+        flyBtn.classList.toggle('active', Boolean(player.flying));
+        flyBtn.textContent = player.flying ? 'Fly: ON (G)' : 'Fly: OFF (G)';
+      }
+      if (godBtn) {
+        godBtn.classList.toggle('active', Boolean(player.godMode));
+        godBtn.textContent = player.godMode ? 'God: ON' : 'God: OFF';
+      }
+    }
+
+    async function toggleFullscreen() {
+      const doc = document;
+      const el = doc.documentElement;
+      const isFs = Boolean(doc.fullscreenElement || doc.webkitFullscreenElement);
+      try {
+        if (!isFs) {
+          if (el.requestFullscreen) await el.requestFullscreen();
+          else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+          if (screen.orientation && screen.orientation.lock) {
+            screen.orientation.lock('landscape').catch(() => {});
+          }
+        } else {
+          if (doc.exitFullscreen) await doc.exitFullscreen();
+          else if (doc.webkitExitFullscreen) doc.webkitExitFullscreen();
+        }
+      } catch (_) {
+        showToast('Fullscreen unavailable');
+      }
+    }
+
+    function updateAccountUI() {
+      const u = (typeof NetClient !== 'undefined') ? NetClient.user : null;
+      const loggedOutBox = document.getElementById('authLoggedOut');
+      const loggedInBox = document.getElementById('authLoggedIn');
+      const accBtnText = document.getElementById('accountBtnText');
+      const nameInput = document.getElementById('playerNameInput');
+
+      if (typeof updateAdminUI === 'function') updateAdminUI();
+      if (u) {
+        if (loggedOutBox) loggedOutBox.classList.add('hidden');
+        if (loggedInBox) loggedInBox.classList.remove('hidden');
+        if (accBtnText) accBtnText.textContent = u.username;
+        const setT = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = String(v); };
+        setT('accUsername', u.username);
+        setT('accScore', u.score || 0);
+        setT('accKos', u.kos || 0);
+        setT('accDeaths', u.deaths || 0);
+        setT('accBestStreak', u.bestStreak || 0);
+        if (nameInput) { nameInput.value = u.username; nameInput.disabled = true; }
+      } else {
+        if (loggedOutBox) loggedOutBox.classList.remove('hidden');
+        if (loggedInBox) loggedInBox.classList.add('hidden');
+        if (accBtnText) accBtnText.textContent = 'Account';
+        if (nameInput) { nameInput.disabled = false; }
+      }
+    }
+
+
+    function updateHpHud() {
+      const pct = Math.max(0, Math.min(100, (player.hp / player.maxHp) * 100));
+      document.getElementById('hpText').textContent = Math.ceil(player.hp);
+      const fill = document.getElementById('hpFill');
+      fill.style.width = pct + '%';
+      fill.style.background = pct > 55 ? '#22c55e' : pct > 28 ? '#f5cd30' : '#ef4444';
+    }
+
+    function updateScoreHud() {
+      const scEl = document.getElementById('scoreText');
+      const kEl = document.getElementById('koText');
+      const sEl = document.getElementById('streakText');
+      const sc = (typeof NetClient !== 'undefined' && NetClient.user) ? (NetClient.user.score || 0) : (player.score || 0);
+      if (scEl) scEl.textContent = String(sc);
+      if (kEl) kEl.textContent = String(player.kos || 0);
+      if (sEl) sEl.textContent = String(player.streak || 0);
+    }
+
+    function updateLeaderboardUI() {
+      const list = document.getElementById('lbList');
+      if (!list) return;
+      const isGlobal = lbMode === 'alltime';
+      const tabAll = document.getElementById('lbTabAll');
+      const tabLive = document.getElementById('lbTabLive');
+      if (tabAll) tabAll.classList.toggle('active', isGlobal);
+      if (tabLive) tabLive.classList.toggle('active', !isGlobal);
+
+      const board = (typeof NetClient !== 'undefined')
+        ? (isGlobal ? NetClient.globalLeaderboard : NetClient.leaderboard)
+        : [];
+      if (!board.length) {
+        list.innerHTML = isGlobal
+          ? '<div class="text-[11px] text-[#98a2b3]">No saved accounts yet. Connect & sign up to claim #1!</div>'
+          : '<div class="text-[11px] text-[#98a2b3]">Solo Mode — connect to a server for live PvP.</div>';
+        return;
+      }
+      list.innerHTML = '';
+      board.slice(0, 15).forEach((row, i) => {
+        const isMe = (typeof NetClient !== 'undefined') && (
+          isGlobal ? (NetClient.user && row.id === NetClient.user.id) : (row.id === NetClient.myId)
+        );
+        const div = document.createElement('div');
+        div.className = 'flex items-center justify-between gap-2 text-[12px] py-0.5' + (isMe ? ' text-[#f5cd30] font-bold' : '');
+        const left = document.createElement('span');
+        left.className = 'flex items-center gap-1.5 min-w-0';
+        const sw = document.createElement('span');
+        sw.className = 'w-2.5 h-2.5 rounded-[2px] border border-black/50 shrink-0';
+        sw.style.background = row.torso || '#dc2626';
+        const nm = document.createElement('span');
+        nm.className = 'truncate max-w-[115px]';
+        nm.textContent = `${i + 1}. ${isGlobal ? row.username : row.name}`;
+        left.appendChild(sw);
+        left.appendChild(nm);
+
+        const right = document.createElement('span');
+        right.className = 'tabular-nums text-[#d0d5dd] shrink-0 text-[11px]';
+        right.textContent = `${row.score || 0} pts · ${row.kos || 0} KO`;
+        div.appendChild(left);
+        div.appendChild(right);
+        list.appendChild(div);
+      });
+    }
+
+    function respawnPlayer(wasKO = false, fromServer = false) {
+      if (!fromServer && typeof NetClient !== 'undefined' && NetClient.connected) {
+        NetClient.sendRespawn();
+      }
+      player.pos.copy(ARENA_SPAWN);
+      player.vel.set(0, 0, 0);
+      player.lungeVelX = 0; player.lungeVelZ = 0;
+      player.yaw = 0; player.targetYaw = 0; player.turnBank = 0;
+      player.hp = player.maxHp;
+      player.attackType = null; player.emote = null; player.climbing = false;
+      if (wasKO) player.streak = 0;
+      updateHpHud();
+      if (player.swordEquipped) AudioFX.respawn();
+      camState.anchor.set(player.pos.x, player.pos.y + 3.6, player.pos.z);
+      camState.focus.copy(camState.anchor);
+      camState.lookAhead.set(0, 0, 0);
+      camState.collisionDist = camState.targetDist;
+      camState.trauma = 0;
+      spawnParticles(ARENA_SPAWN.clone().add(new THREE.Vector3(0, 2, 0)), 0xfde047, 10, 7);
+    }
+
+    function toggleSwordEquip(forceState) {
+      AudioFX.unlock();
+      const next = (typeof forceState === 'boolean') ? forceState : !player.swordEquipped;
+      if (next === player.swordEquipped) return;
+      player.swordEquipped = next;
+      if (playerRig && playerRig.swordPivot) {
+        playerRig.swordPivot.visible = next;
+      }
+      if (!next) {
+        player.attackType = null;
+        player.attackTimer = 0;
+      } else {
+        AudioFX.unsheath();
+      }
+      document.getElementById('attackBtn').classList.toggle('active', next);
+      const tSlash = document.getElementById('tSlash');
+      if (tSlash) {
+        tSlash.style.opacity = next ? '1' : '0.4';
+      }
+      showToast(next ? 'Sword Equipped' : 'Sword Unequipped');
+    }
+
+    function triggerPlayerAttack() {
+      AudioFX.unlock();
+      if (!player.swordEquipped || player.climbing) return;
+      if (player.attackCooldown > 0) return;
+      const now = performance.now();
+      const isDouble = (now - player.lastClickTime) < 420;
+      player.lastClickTime = now;
+      player.emote = null;
+      updateEmoteButtons();
+      // Alternate forehand (0) and backhand (1) cuts within a 0.95s combo window.
+      // Every swing, lunges included, refreshes the window; a lunge leaves the combo step alone.
+      if (!isDouble) {
+        player.comboStep = (now - player.lastSlashTime) < 950 ? (player.comboStep + 1) % 2 : 0;
+      }
+      player.lastSlashTime = now;
+      player.attackType = isDouble ? 'lunge' : 'slash';
+      player.attackTimer = 0;
+      player.swingVfxFired = false;
+      player.sparkVfxFired = false;
+      player.attackCooldown = isDouble ? 0.44 : 0.32;
+      player.attackHitDone = false;
+      if (isDouble) {
+        // Classic SFOTH lunge forward impulse + grounded dust puff + gentle capped camera micro-kick
+        player.lungeVelX = Math.sin(player.yaw) * 18;
+        player.lungeVelZ = Math.cos(player.yaw) * 18;
+        if (player.grounded) spawnGroundDust(player.pos, player.yaw);
+        camState.trauma = Math.min(0.18, (camState.trauma || 0) + 0.14);
+        AudioFX.lunge();
+      } else {
+        AudioFX.slash();
+      }
+      if (typeof NetClient !== 'undefined') {
+        NetClient.sendAttack(player.attackType, player.comboStep, player.yaw);
+      }
+    }
+
+    function triggerEmote(name) {
+      AudioFX.unlock();
+      if (player.emote === name && name !== 'flip') { player.emote = null; updateEmoteButtons(); return; }
+      player.attackType = null; player.attackTimer = 0;
+      player.swingVfxFired = false; player.sparkVfxFired = false;
+      player.emote = name; player.emoteTimer = 0;
+      if (name === 'flip') {
+        if (player.grounded) { player.vel.y = 42; player.grounded = false; }
+        AudioFX.flip();
+      }
+      updateEmoteButtons();
+    }
+    function updateEmoteButtons() {
+      document.getElementById('emoteWaveBtn').classList.toggle('active', player.emote === 'wave');
+      document.getElementById('emoteDanceBtn').classList.toggle('active', player.emote === 'dance');
+      document.getElementById('emoteFlipBtn').classList.toggle('active', player.emote === 'flip');
+    }
+
+
+    // Fixed-timestep physics accumulator so WalkSpeed=16 stays mathematically identical at every FPS & look direction
+    const FIXED_DT = 1 / 120;
+    let accum = 0;
+    let lastTime = 0, rafId = null;
+    function loop(now) {
+      rafId = requestAnimationFrame(loop);
+      const dt = Math.min(0.25, Math.max(0.001, (now - lastTime) / 1000 || 0.016));
+      lastTime = now;
+
+      accum += dt;
+      while (accum >= FIXED_DT) {
+        updatePlayer(FIXED_DT);
+        accum -= FIXED_DT;
+      }
+      updateSFOTHMechanisms(dt);
+      updateDummies(dt);
+      if (typeof NetClient !== 'undefined') NetClient.update(dt);
+      // Keep the directional shadow camera locked around the player so shadows stay crisp everywhere on SFOTH
+      if (sunRef) {
+        sunRef.target.position.set(player.pos.x, player.pos.y, player.pos.z);
+        sunRef.position.set(player.pos.x + SUN_OFFSET.x, player.pos.y + SUN_OFFSET.y, player.pos.z + SUN_OFFSET.z);
+        sunRef.target.updateMatrixWorld();
+      }
+      updateCamera(dt);
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i]; pt.life -= dt;
+        if (pt.life <= 0) { scene.remove(pt.mesh); particles.splice(i, 1); continue; }
+        pt.vel.y -= (pt.isSpark ? 18 : 28) * dt;
+        pt.mesh.position.addScaledVector(pt.vel, dt);
+        const k = Math.max(0.05, pt.life / pt.maxLife);
+        if (pt.isSpark) pt.mesh.scale.set(k * 0.85, k * 0.85, k * 1.45);
+        else pt.mesh.scale.setScalar(k);
+      }
+      for (let i = slashArcs.length - 1; i >= 0; i--) {
+        const s = slashArcs[i]; s.life -= dt;
+        const progress = 1 - Math.max(0, s.life / s.maxLife);
+        if (s.life <= 0) {
+          scene.remove(s.mesh);
+          s.mesh.traverse(obj => {
+            if (obj.geometry) obj.geometry.dispose();
+            if (obj.material) obj.material.dispose();
+          });
+          slashArcs.splice(i, 1);
+          continue;
+        }
+        const fade = Math.pow(s.life / s.maxLife, 1.35);
+        if (s.isGroup) {
+          if (s.isLunge) {
+            // Thrust streak shoots slightly forward and expands ring
+            s.mesh.children.forEach((child, idx) => {
+              if (idx === 0) { child.material.opacity = 0.90 * fade; child.scale.set(1 - progress * 0.35, 1 - progress * 0.35, 1 + progress * 0.35); }
+              else if (idx === 1) { child.material.opacity = 0.52 * fade; child.scale.set(1 + progress * 0.28, 1 + progress * 0.28, 1 + progress * 0.2); }
+              else if (idx === 2) { child.material.opacity = 0.85 * fade; child.scale.setScalar(1 + progress * 2.1); }
+            });
+          } else {
+            // Slash smear sweeps slightly forward along swing direction as it fades
+            s.mesh.rotation.y += s.spinDir * dt * 6.5;
+            s.mesh.scale.setScalar(1 + progress * 0.16);
+            s.mesh.children.forEach((child, idx) => {
+              child.material.opacity = (idx === 0 ? 0.94 : 0.36) * fade;
+            });
+          }
+        } else if (s.mesh.material) {
+          s.mesh.material.opacity = 0.72 * fade;
+          s.mesh.scale.setScalar(1 + progress * 0.22);
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+
+    function bindEvents() {
+      const canvas = document.getElementById('gameCanvas');
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+      window.addEventListener('keydown', e => {
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+        if (e.repeat) return;
+        AudioFX.unlock();
+        if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
+        keys[e.code] = true;
+        if (e.code === 'Space') player.jumpBuffer = 0.14;
+        else if (e.code === 'KeyQ') toggleSwordEquip();
+        else if (e.code === 'KeyF') triggerPlayerAttack();
+        else if (e.code === 'KeyR') respawnPlayer(false);
+        else if (e.code === 'Digit1') triggerEmote('wave');
+        else if (e.code === 'Digit2') triggerEmote('dance');
+        else if (e.code === 'Digit3') triggerEmote('flip');
+        else if (e.code === 'KeyG' && NetClient && NetClient.user && NetClient.user.isAdmin) {
+          player.flying = !player.flying;
+          NetClient.send({ t: 'admin_cmd', cmd: 'fly', value: player.flying });
+          updateAdminUI();
+          showToast(player.flying ? 'Fly ON (Space up / Shift down)' : 'Fly OFF');
+        }
+        else if (e.code === 'Enter') {
+          const cb = document.getElementById('chatBox');
+          const ci = document.getElementById('chatInput');
+          if (cb && ci) {
+            cb.classList.remove('hidden');
+            ci.focus();
+          }
+        }
+      });
+      window.addEventListener('keyup', e => { keys[e.code] = false; });
+      window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+
+      // Left-click attacks; drag (right-click or >6px left drag) orbits camera (pointerId-isolated for multi-touch)
+      let downX = 0, downY = 0, moved = false, btn = 0, activePointerId = null;
+      canvas.addEventListener('pointerdown', e => {
+        AudioFX.unlock();
+        if (activePointerId !== null) return;
+        activePointerId = e.pointerId;
+        downX = e.clientX; downY = e.clientY; moved = false; btn = e.button;
+        camState.dragging = true; camState.lastX = e.clientX; camState.lastY = e.clientY;
+        canvas.setPointerCapture(e.pointerId);
+      });
+      canvas.addEventListener('pointermove', e => {
+        if (!camState.dragging || e.pointerId !== activePointerId) return;
+        const dx = e.clientX - camState.lastX, dy = e.clientY - camState.lastY;
+        if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) moved = true;
+        camState.lastX = e.clientX; camState.lastY = e.clientY;
+        camState.yaw -= dx * 0.007;
+        camState.pitch = THREE.MathUtils.clamp(camState.pitch + dy * 0.006, 0.08, 1.34);
+      });
+      const endDrag = (e) => {
+        if (e.pointerId !== activePointerId) return;
+        if (camState.dragging && !moved && btn === 0) triggerPlayerAttack();
+        camState.dragging = false;
+        activePointerId = null;
+      };
+      canvas.addEventListener('pointerup', endDrag);
+      canvas.addEventListener('pointercancel', (e) => {
+        if (e.pointerId !== activePointerId) return;
+        camState.dragging = false;
+        activePointerId = null;
+      });
+      canvas.addEventListener('contextmenu', e => e.preventDefault());
+      canvas.addEventListener('wheel', e => {
+        e.preventDefault();
+        camState.targetDist = THREE.MathUtils.clamp(camState.targetDist + e.deltaY * 0.016, 7, 36);
+      }, { passive: false });
+
+      document.getElementById('attackBtn').addEventListener('click', () => toggleSwordEquip());
+      document.getElementById('emoteWaveBtn').addEventListener('click', () => triggerEmote('wave'));
+      document.getElementById('emoteDanceBtn').addEventListener('click', () => triggerEmote('dance'));
+      document.getElementById('emoteFlipBtn').addEventListener('click', () => triggerEmote('flip'));
+      document.getElementById('respawnBtn').addEventListener('click', () => respawnPlayer(false));
+      document.getElementById('soundBtn').addEventListener('click', () => {
+        AudioFX.unlock(); AudioFX.setMuted(!AudioFX.muted);
+        document.getElementById('soundOnIcon').classList.toggle('hidden', AudioFX.muted);
+        document.getElementById('soundOffIcon').classList.toggle('hidden', !AudioFX.muted);
+        saveCurrentPrefs();
+      });
+      document.getElementById('helpBtn').addEventListener('click', () => document.getElementById('helpPanel').classList.toggle('hidden'));
+      document.getElementById('closeHelpBtn').addEventListener('click', () => document.getElementById('helpPanel').classList.add('hidden'));
+      document.getElementById('lookBtn').addEventListener('click', () => {
+        lookIdx = (lookIdx + 1) % LOOKS.length;
+        applyLook(lookIdx);
+        if (typeof NetClient !== 'undefined') NetClient.saveSkin(currentSkin).catch(() => {});
+      });
+      document.getElementById('resetScoreBtn').addEventListener('click', () => {
+        player.kos = 0; player.streak = 0; updateHpHud(); respawnPlayer(false); showToast('Arena Reset');
+      });
+
+      // Analog Joystick
+      const joyBase = document.getElementById('joystickBase'), joyKnob = document.getElementById('joystickKnob');
+      let joyId = null; const MAX_R = 38, DZ = 0.12;
+      function updateJoy(cx, cy) {
+        const r = joyBase.getBoundingClientRect();
+        let dx = cx - (r.left + r.width/2), dy = cy - (r.top + r.height/2);
+        const dist = Math.hypot(dx, dy);
+        if (dist > MAX_R) { dx = (dx/dist)*MAX_R; dy = (dy/dist)*MAX_R; }
+        joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+        const norm = Math.min(1, dist/MAX_R);
+        if (norm < DZ) { touch.joyX = 0; touch.joyY = 0; }
+        else { const s = (norm-DZ)/(1-DZ); touch.joyX = (dx/(dist||1))*s; touch.joyY = (dy/(dist||1))*s; }
+      }
+      joyBase.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); AudioFX.unlock(); joyId = e.pointerId; joyBase.setPointerCapture(e.pointerId); joyBase.classList.add('active'); updateJoy(e.clientX, e.clientY); });
+      joyBase.addEventListener('pointermove', e => { if (e.pointerId !== joyId) return; e.preventDefault(); e.stopPropagation(); updateJoy(e.clientX, e.clientY); });
+      const resetJoy = e => { if (e && joyId !== null && e.pointerId !== joyId) return; joyId = null; joyBase.classList.remove('active'); joyKnob.style.transform = 'translate(0,0)'; touch.joyX = 0; touch.joyY = 0; };
+      joyBase.addEventListener('pointerup', resetJoy);
+      joyBase.addEventListener('pointercancel', resetJoy);
+
+      const jb = document.getElementById('tJump');
+      jb.addEventListener('pointerdown', e => { e.preventDefault(); AudioFX.unlock(); player.jumpBuffer = 0.14; jb.classList.add('pressed'); });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => jb.addEventListener(ev, () => jb.classList.remove('pressed')));
+      const sb = document.getElementById('tSlash');
+      sb.addEventListener('pointerdown', e => { e.preventDefault(); triggerPlayerAttack(); sb.classList.add('pressed'); });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => sb.addEventListener(ev, () => sb.classList.remove('pressed')));
+
+
+
+      // Fullscreen toggle (mobile landscape + desktop)
+      const fsBtn = document.getElementById('fullscreenBtn');
+      if (fsBtn) fsBtn.addEventListener('click', toggleFullscreen);
+      const syncFsIcon = () => {
+        const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+        const enterI = document.getElementById('fsEnterIcon');
+        const exitI = document.getElementById('fsExitIcon');
+        if (enterI) enterI.classList.toggle('hidden', isFs);
+        if (exitI) exitI.classList.toggle('hidden', !isFs);
+      };
+      document.addEventListener('fullscreenchange', syncFsIcon);
+      document.addEventListener('webkitfullscreenchange', syncFsIcon);
+
+      // Chat box & toggle
+      const chatToggle = document.getElementById('chatToggleBtn');
+      const chatBox = document.getElementById('chatBox');
+      const chatForm = document.getElementById('chatForm');
+      const chatInput = document.getElementById('chatInput');
+      if (chatToggle && chatBox) {
+        chatToggle.addEventListener('click', () => {
+          chatBox.classList.toggle('hidden');
+          if (!chatBox.classList.contains('hidden') && chatInput) chatInput.focus();
+        });
+      }
+      if (chatForm && chatInput) {
+        chatForm.addEventListener('submit', e => {
+          e.preventDefault();
+          const msg = chatInput.value.trim();
+          if (msg) NetClient.sendChat(msg);
+          chatInput.value = '';
+          chatInput.blur();
+        });
+        chatInput.addEventListener('keydown', e => {
+          if (e.code === 'Escape') {
+            chatInput.blur();
+            if (chatBox) chatBox.classList.add('hidden');
+          }
+        });
+      }
+
+      // Admin panel
+      const adminBtn = document.getElementById('adminBtn');
+      const adminPanel = document.getElementById('adminPanel');
+      if (adminBtn && adminPanel) adminBtn.addEventListener('click', () => {
+        adminPanel.classList.toggle('hidden');
+        updateAdminUI();
+      });
+      const flyBtn = document.getElementById('adminFlyBtn');
+      if (flyBtn) flyBtn.addEventListener('click', () => {
+        player.flying = !player.flying;
+        NetClient.send({ t: 'admin_cmd', cmd: 'fly', value: player.flying });
+        updateAdminUI();
+        showToast(player.flying ? 'Fly ON (Space up / Shift down)' : 'Fly OFF');
+      });
+      const godBtn = document.getElementById('adminGodBtn');
+      if (godBtn) godBtn.addEventListener('click', () => {
+        player.godMode = !player.godMode;
+        NetClient.send({ t: 'admin_cmd', cmd: 'god', value: player.godMode });
+        updateAdminUI();
+        showToast(player.godMode ? 'God Mode ON' : 'God Mode OFF');
+      });
+      const healBtn = document.getElementById('adminHealBtn');
+      if (healBtn) healBtn.addEventListener('click', () => {
+        player.hp = player.maxHp;
+        updateHpHud();
+        NetClient.send({ t: 'admin_cmd', cmd: 'heal' });
+        showToast('Healed to 100 HP');
+      });
+      document.querySelectorAll('[data-admin-speed]').forEach(b => {
+        b.addEventListener('click', () => {
+          const spd = Number(b.getAttribute('data-admin-speed')) || 16;
+          player.walkSpeed = spd;
+          NetClient.send({ t: 'admin_cmd', cmd: 'speed', value: spd });
+          showToast('WalkSpeed: ' + spd);
+        });
+      });
+
+      // Leaderboard tabs
+      const tabAll = document.getElementById('lbTabAll');
+      const tabLive = document.getElementById('lbTabLive');
+      if (tabAll) tabAll.addEventListener('click', () => {
+        lbMode = 'alltime';
+        if (typeof NetClient !== 'undefined') NetClient.fetchGlobalLeaderboard();
+        try { const lp = JSON.parse(localStorage.getItem('sfoth_prefs') || 'null'); if (lp) applySavedPrefs(lp); } catch (_) {}
+      updateAccountUI();
+      updateAdminUI();
+      updateLeaderboardUI();
+      });
+      if (tabLive) tabLive.addEventListener('click', () => {
+        lbMode = 'live';
+        try { const lp = JSON.parse(localStorage.getItem('sfoth_prefs') || 'null'); if (lp) applySavedPrefs(lp); } catch (_) {}
+      updateAccountUI();
+      updateAdminUI();
+      updateLeaderboardUI();
+      });
+
+      // Account & Skin Studio Modal
+      const accModal = document.getElementById('accountModal');
+      const accBtn = document.getElementById('accountBtn');
+      const closeAccBtn = document.getElementById('closeAccountBtn');
+      const tabAcc = document.getElementById('tabAccount');
+      const tabSkin = document.getElementById('tabSkin');
+      const paneAcc = document.getElementById('paneAccount');
+      const paneSkin = document.getElementById('paneSkin');
+      const authErr = document.getElementById('authError');
+
+      const showAuthMsg = (msg, ok = false) => {
+        if (!authErr) return;
+        authErr.textContent = msg || '';
+        authErr.className = 'text-[11px] min-h-[16px] ' + (ok ? 'text-[#22c55e]' : 'text-[#ef4444]');
+      };
+      const switchModalTab = (which) => {
+        const isSkin = which === 'skin';
+        if (tabAcc) tabAcc.classList.toggle('active', !isSkin);
+        if (tabSkin) tabSkin.classList.toggle('active', isSkin);
+        if (paneAcc) paneAcc.classList.toggle('hidden', isSkin);
+        if (paneSkin) paneSkin.classList.toggle('hidden', !isSkin);
+        if (isSkin) syncSkinPickers();
+      };
+      if (accBtn && accModal) accBtn.addEventListener('click', () => {
+        accModal.classList.toggle('hidden');
+        updateAccountUI();
+        syncSkinPickers();
+        showAuthMsg('');
+      });
+      if (closeAccBtn && accModal) closeAccBtn.addEventListener('click', () => accModal.classList.add('hidden'));
+      if (tabAcc) tabAcc.addEventListener('click', () => switchModalTab('account'));
+      if (tabSkin) tabSkin.addEventListener('click', () => switchModalTab('skin'));
+
+      const doAuth = async (mode) => {
+        const uEl = document.getElementById('authUsername');
+        const pEl = document.getElementById('authPassword');
+        const username = uEl ? uEl.value.trim() : '';
+        const password = pEl ? pEl.value : '';
+        showAuthMsg('');
+        try {
+          if (mode === 'register') {
+            await NetClient.register(username, password);
+            showAuthMsg('Account created & signed in!', true);
+            showToast('Welcome, ' + username + '!');
+          } else {
+            await NetClient.login(username, password);
+            showAuthMsg('Signed in!', true);
+            showToast('Welcome back, ' + username + '!');
+          }
+          if (pEl) pEl.value = '';
+        } catch (err) {
+          showAuthMsg(err.message || 'Authentication failed.');
+        }
+      };
+      const loginBtn = document.getElementById('authLoginBtn');
+      const regBtn = document.getElementById('authRegisterBtn');
+      const outBtn = document.getElementById('authLogoutBtn');
+      if (loginBtn) loginBtn.addEventListener('click', () => doAuth('login'));
+      if (regBtn) regBtn.addEventListener('click', () => doAuth('register'));
+      if (outBtn) outBtn.addEventListener('click', async () => {
+        await NetClient.logout();
+        showToast('Signed out');
+      });
+
+      // Live R6 part color pickers
+      ['head','torso','leftArm','rightArm','leftLeg','rightLeg'].forEach(part => {
+        const picker = document.getElementById('skin_' + part);
+        if (!picker) return;
+        picker.addEventListener('input', () => {
+          currentSkin[part] = picker.value.toLowerCase();
+          applyCustomSkin(currentSkin, true);
+        });
+      });
+
+      // Preset buttons inside Skin Studio
+      document.querySelectorAll('[data-skin-preset]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = parseInt(btn.getAttribute('data-skin-preset'), 10);
+          if (!isNaN(idx) && LOOKS[idx]) applyLook(idx);
+        });
+      });
+
+      const saveSkinBtn = document.getElementById('saveSkinBtn');
+      const skinStatus = document.getElementById('skinStatus');
+      if (saveSkinBtn) saveSkinBtn.addEventListener('click', async () => {
+        try {
+          const savedRemote = await NetClient.saveSkin(currentSkin);
+          if (skinStatus) {
+            skinStatus.textContent = savedRemote ? 'Saved to your account!' : 'Saved locally (sign in to sync forever).';
+            skinStatus.className = 'text-[11px] text-[#22c55e] text-center min-h-[16px]';
+          }
+          showToast(savedRemote ? 'Skin saved!' : 'Skin updated');
+        } catch (err) {
+          if (skinStatus) {
+            skinStatus.textContent = err.message || 'Could not save skin.';
+            skinStatus.className = 'text-[11px] text-[#ef4444] text-center min-h-[16px]';
+          }
+        }
+      });
+
+      // Leaderboard toggle
+      const lbBtn = document.getElementById('lbBtn');
+      const lbPanel = document.getElementById('lbPanel');
+      if (lbBtn && lbPanel) {
+        lbBtn.addEventListener('click', () => {
+          lbPanel.classList.toggle('hidden');
+          try { const lp = JSON.parse(localStorage.getItem('sfoth_prefs') || 'null'); if (lp) applySavedPrefs(lp); } catch (_) {}
+      updateAccountUI();
+      updateAdminUI();
+      updateLeaderboardUI();
+        });
+      }
+
+      // Name & Server URL settings
+      const nameInput = document.getElementById('playerNameInput');
+      if (nameInput) {
+        nameInput.value = NetClient.getPlayerName();
+        nameInput.addEventListener('change', () => {
+          nameInput.value = NetClient.setPlayerName(nameInput.value);
+        });
+      }
+      const srvInput = document.getElementById('serverUrlInput');
+      const srvConnectBtn = document.getElementById('serverConnectBtn');
+      if (srvInput) {
+        try { srvInput.value = localStorage.getItem('sfoth_server_url') || NetClient.resolveServerUrl(); } catch (_) {}
+      }
+      if (srvConnectBtn && srvInput) {
+        srvConnectBtn.addEventListener('click', () => {
+          const val = srvInput.value.trim();
+          try {
+            if (val) localStorage.setItem('sfoth_server_url', NetClient.normalizeWsUrl(val));
+            else localStorage.removeItem('sfoth_server_url');
+          } catch (_) {}
+          if (val) NetClient.connect(val);
+          else NetClient.disconnect();
+        });
+      }
+
+      const jt = document.getElementById('joyToggleBtn'), tw = document.getElementById('touchControls');
+      jt.addEventListener('click', () => {
+        touch.forceShow = !touch.forceShow;
+        tw.classList.toggle('force-show', touch.forceShow);
+        jt.textContent = touch.forceShow ? 'On' : 'Auto';
+        jt.classList.toggle('active', touch.forceShow);
+        saveCurrentPrefs();
+      });
+
+      const ajb = document.getElementById('autoJumpBtn');
+      const modes = ['auto', 'on', 'off'];
+      const labels = { auto: 'Auto', on: 'On', off: 'Off' };
+      ajb.addEventListener('click', () => {
+        const idx = (modes.indexOf(player.autoJumpMode) + 1) % modes.length;
+        player.autoJumpMode = modes[idx];
+        ajb.textContent = labels[player.autoJumpMode];
+        ajb.classList.toggle('active', player.autoJumpMode === 'on');
+        showToast('AutoJump: ' + labels[player.autoJumpMode]);
+        saveCurrentPrefs();
+      });
+    }
+
+
+    function init() {
+      const canvas = document.getElementById('gameCanvas');
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.04;
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xd96b27);
+      scene.fog = new THREE.FogExp2(0xe89448, 0.0011);
+      camera = new THREE.PerspectiveCamera(58, window.innerWidth/window.innerHeight, 0.1, 700);
+      camera.position.set(0, 8, -32);
+
+      initR6Assets();
+      initSwordAsset();
+      buildSFOTHMap();
+
+      playerRig = createR6RigInstance(LOOKS[lookIdx]);
+      scene.add(playerRig.root);
+      applyCustomSkin(currentSkin, false);
+      createTrainingDummy();
+      bindEvents();
+      updateHpHud();
+      updateScoreHud();
+      try { const lp = JSON.parse(localStorage.getItem('sfoth_prefs') || 'null'); if (lp) applySavedPrefs(lp); } catch (_) {}
+      updateAccountUI();
+      updateAdminUI();
+      updateLeaderboardUI();
+      if (typeof NetClient !== 'undefined') NetClient.connect();
+
+      document.getElementById('loadingOverlay').style.display = 'none';
+      if (rafId) cancelAnimationFrame(rafId);
+      lastTime = performance.now();
+      rafId = requestAnimationFrame(loop);
+    }
+
+    window.addEventListener('load', init);
