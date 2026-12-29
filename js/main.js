@@ -481,7 +481,7 @@
         if (s.life <= 0) {
           scene.remove(s.mesh);
           s.mesh.traverse(obj => {
-            if (obj.geometry) obj.geometry.dispose();
+            if (obj.geometry && !obj.userData.isSharedVfx) obj.geometry.dispose();
             if (obj.material) obj.material.dispose();
           });
           slashArcs.splice(i, 1);
