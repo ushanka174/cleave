@@ -1,4 +1,4 @@
-// SFOTH IV Multiplayer Server (Node.js + ws)
+// Cleave Multiplayer Server (Node.js + ws)
 // - Serves static client files (http://localhost:3000)
 // - REST API for accounts, custom R6 skins, and permanent all-time leaderboard (CORS enabled for GitHub Pages)
 // - 20 Hz WebSocket arena with server-validated PvP sword combat, KO/streak scoring, and synced disappearing tiles
@@ -994,6 +994,6 @@ setInterval(() => {
 (async () => {
   await store.init();
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`SFOTH IV Multiplayer server listening on http://localhost:${PORT} (ws://localhost:${PORT}/ws) [db=${store.mode}]`);
+    console.log(`Cleave server listening on http://localhost:${PORT} (ws://localhost:${PORT}/ws) [db=${store.mode}]`);
   });
 })();
