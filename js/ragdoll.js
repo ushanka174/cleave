@@ -1,5 +1,6 @@
 // Zero-dependency Verlet particle-and-constraint R6 death ragdoll system
-// Reuses world `platforms` + `getPlatformSurfaceY()` so corpses bounce, tumble, and fall off ledges.
+// Reuses the exact player `sharedR6Parts`, `sharedFaceGeo`, hats, and back accessories,
+// plus world `platforms` + `getPlatformSurfaceY()` so corpses bounce, tumble, and fall off ledges.
 
 const _ragdolls = [];
 const MAX_RAGDOLLS = 8;
@@ -7,21 +8,37 @@ const RAGDOLL_GRAVITY = -165;
 const RAGDOLL_LIFETIME = 7.0;
 const RAGDOLL_FADE_START = 5.6;
 
-function _ragMakePart(geo, colorHex) {
+function _ragMakeLimbFromShared(partName, colorHex) {
   const mat = new THREE.MeshStandardMaterial({
     color: typeof colorHex === 'string' ? new THREE.Color(colorHex) : colorHex,
-    roughness: 0.48,
-    metalness: 0.06,
-    transparent: false,
-    opacity: 1
+    roughness: 0.45,
+    metalness: 0.07,
+    side: THREE.DoubleSide
   });
-  const m = new THREE.Mesh(geo, mat);
-  m.castShadow = true;
-  m.receiveShadow = true;
-  return { mesh: m, mat };
+
+  // Clone the exact player R6 geometry and center it around its geometric bounding-box center
+  let geo;
+  const center = new THREE.Vector3();
+  if (typeof sharedR6Parts !== 'undefined' && sharedR6Parts && sharedR6Parts[partName]) {
+    geo = sharedR6Parts[partName].clone();
+    geo.computeBoundingBox();
+    geo.boundingBox.getCenter(center);
+    geo.translate(-center.x, -center.y, -center.z);
+  } else {
+    geo = partName === 'Torso_00'
+      ? new THREE.BoxGeometry(2.0, 2.0, 1.0)
+      : (partName === 'Head_01'
+          ? new THREE.CylinderGeometry(0.62, 0.62, 1.2, 14)
+          : new THREE.BoxGeometry(1.0, 2.0, 1.0));
+  }
+
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return { mesh, mat, geo, center };
 }
 
-function _ragCreateFaceMesh(headMesh) {
+function _ragMountFace(headPart) {
   if (typeof sharedFaceGeo === 'undefined' || typeof getFaceTexture !== 'function') return null;
   const faceMat = new THREE.MeshStandardMaterial({
     map: getFaceTexture('ko'),
@@ -30,22 +47,24 @@ function _ragCreateFaceMesh(headMesh) {
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
-    roughness: 0.55,
+    roughness: 0.52,
     metalness: 0.02,
     side: THREE.FrontSide
   });
   const fm = new THREE.Mesh(sharedFaceGeo, faceMat);
-  fm.position.set(0, -2.5, 0); // sharedFaceGeo is baked at head world height
+  // Align decal from head pivot [0,2,0] to the centered head mesh
+  fm.position.set(-headPart.center.x, 2.0 - headPart.center.y, -headPart.center.z);
   fm.renderOrder = 1;
-  headMesh.add(fm);
+  headPart.mesh.add(fm);
   return faceMat;
 }
 
 function _ragOrientLimb(mesh, pA, pB, upVec) {
-  const mx = (pA.x + pB.x) * 0.5;
-  const my = (pA.y + pB.y) * 0.5;
-  const mz = (pA.z + pB.z) * 0.5;
-  mesh.position.set(mx, my, mz);
+  mesh.position.set(
+    (pA.x + pB.x) * 0.5,
+    (pA.y + pB.y) * 0.5,
+    (pA.z + pB.z) * 0.5
+  );
   const dx = pA.x - pB.x;
   const dy = pA.y - pB.y;
   const dz = pA.z - pB.z;
@@ -59,10 +78,8 @@ function _ragOrientLimb(mesh, pA, pB, upVec) {
 function spawnDeathRagdoll(pos, yaw, skinColors, impulseVec, baseVel) {
   if (typeof scene === 'undefined' || !scene || !pos) return;
 
-  // Enforce cap so big lobbies never stall
   while (_ragdolls.length >= MAX_RAGDOLLS) {
-    const oldest = _ragdolls.shift();
-    _disposeRagdoll(oldest);
+    _disposeRagdoll(_ragdolls.shift());
   }
 
   const skin = skinColors || {};
@@ -80,7 +97,6 @@ function spawnDeathRagdoll(pos, yaw, skinColors, impulseVec, baseVel) {
   const bv = baseVel || { x: 0, y: 0, z: 0 };
   const imp = impulseVec || { x: -sy * 12, y: 18, z: -cy * 12 };
 
-  // Build Verlet particles positioned to match the standing R6 rig at death
   const makeP = (lx, ly, lz, invMass = 1, radius = 0.48, extraScale = 1) => {
     const w = toWorld(lx, ly, lz);
     const vx = (bv.x * 0.35 + imp.x * extraScale + (Math.random() - 0.5) * 4) * 0.016;
@@ -106,7 +122,7 @@ function spawnDeathRagdoll(pos, yaw, skinColors, impulseVec, baseVel) {
 
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
   const constraints = [
-    // Rigid torso box cage (keeps R6 torso blocky while limbs flop freely)
+    // Rigid torso box cage keeps R6 torso blocky while limbs flop naturally
     [p.pelvis, p.chest],
     [p.lShoulder, p.rShoulder],
     [p.lHip, p.rHip],
@@ -122,34 +138,29 @@ function spawnDeathRagdoll(pos, yaw, skinColors, impulseVec, baseVel) {
     [p.chest, p.rHip],
     [p.pelvis, p.lShoulder],
     [p.pelvis, p.rShoulder],
-    // Neck + head (slight soft constraint keeps head attached without snapping)
+    // Neck + head
     [p.chest, p.head],
     [p.lShoulder, p.head, 1.25],
     [p.rShoulder, p.head, 1.25],
-    // Arms
+    // Arms & legs
     [p.lShoulder, p.lHand],
     [p.rShoulder, p.rHand],
-    // Legs
     [p.lHip, p.lFoot],
     [p.rHip, p.rFoot]
-  ].map(c => ({ a: c[0], b: c[1], len: dist(c[0], c[1]), maxOnly: c[2] ? true : false, maxLen: c[2] ? dist(c[0], c[1]) * c[2] : 0 }));
+  ].map(c => ({ a: c[0], b: c[1], len: dist(c[0], c[1]), maxOnly: Boolean(c[2]), maxLen: c[2] ? dist(c[0], c[1]) * c[2] : 0 }));
 
-  // Build visual R6 limb meshes (simple box/cylinder geometry matching classic R6 proportions)
+  // Build visual rig using the exact player meshes
   const group = new THREE.Group();
-  const geos = {
-    torso: new THREE.BoxGeometry(2.0, 2.0, 1.0),
-    head: new THREE.CylinderGeometry(0.62, 0.62, 1.2, 14),
-    limb: new THREE.BoxGeometry(1.0, 2.0, 1.0)
-  };
+  const torsoPart = _ragMakeLimbFromShared('Torso_00',    skin.torso ?? 0xdc2626);
+  const headPart  = _ragMakeLimbFromShared('Head_01',     skin.head  ?? 0xfcd5b5);
+  const lArmPart  = _ragMakeLimbFromShared('Left Arm_02', skin.leftArm  ?? skin.head ?? 0xfcd5b5);
+  const rArmPart  = _ragMakeLimbFromShared('Right Arm_03',skin.rightArm ?? skin.head ?? 0xfcd5b5);
+  const lLegPart  = _ragMakeLimbFromShared('Left Leg_04', skin.leftLeg  ?? 0x1e293b);
+  const rLegPart  = _ragMakeLimbFromShared('Right Leg_05',skin.rightLeg ?? 0x1e293b);
 
-  const torsoPart = _ragMakePart(geos.torso, skin.torso ?? 0xdc2626);
-  const headPart  = _ragMakePart(geos.head,  skin.head  ?? 0xfcd5b5);
-  const lArmPart  = _ragMakePart(geos.limb,  skin.leftArm  ?? skin.head ?? 0xfcd5b5);
-  const rArmPart  = _ragMakePart(geos.limb,  skin.rightArm ?? skin.head ?? 0xfcd5b5);
-  const lLegPart  = _ragMakePart(geos.limb,  skin.leftLeg  ?? 0x1e293b);
-  const rLegPart  = _ragMakePart(geos.limb,  skin.rightLeg ?? 0x1e293b);
+  const faceMat = _ragMountFace(headPart);
 
-  const faceMat = _ragCreateFaceMesh(headPart.mesh);
+  // Attach exact hat & back accessories aligned to each part's real pivot offset
   const extraMats = [];
   const extraGeos = [];
   const collectGroup = (grp) => {
@@ -165,6 +176,7 @@ function spawnDeathRagdoll(pos, yaw, skinColors, impulseVec, baseVel) {
   if (skin.hat && skin.hat !== 'none' && typeof buildHatAccessory === 'function') {
     const hatBuilt = buildHatAccessory(skin.hat);
     if (hatBuilt && hatBuilt.group) {
+      hatBuilt.group.position.set(-headPart.center.x, 2.0 - headPart.center.y, -headPart.center.z);
       headPart.mesh.add(hatBuilt.group);
       collectGroup(hatBuilt.group);
     }
@@ -172,6 +184,7 @@ function spawnDeathRagdoll(pos, yaw, skinColors, impulseVec, baseVel) {
   if (skin.back && skin.back !== 'none' && typeof buildBackAccessory === 'function') {
     const backBuilt = buildBackAccessory(skin.back);
     if (backBuilt && backBuilt.group) {
+      backBuilt.group.position.set(-torsoPart.center.x, 1.0 - torsoPart.center.y, -torsoPart.center.z);
       torsoPart.mesh.add(backBuilt.group);
       collectGroup(backBuilt.group);
     }
@@ -183,7 +196,6 @@ function spawnDeathRagdoll(pos, yaw, skinColors, impulseVec, baseVel) {
 
   _ragdolls.push({
     group,
-    geos,
     parts,
     faceMat,
     extraMats,
@@ -200,8 +212,10 @@ function spawnDeathRagdoll(pos, yaw, skinColors, impulseVec, baseVel) {
 function _disposeRagdoll(r) {
   if (!r) return;
   if (r.group && scene) scene.remove(r.group);
-  Object.values(r.geos).forEach(g => g && g.dispose());
-  r.parts.forEach(pt => pt.mat && pt.mat.dispose());
+  r.parts.forEach(pt => {
+    if (pt.geo) pt.geo.dispose();
+    if (pt.mat) pt.mat.dispose();
+  });
   if (r.extraGeos) new Set(r.extraGeos).forEach(g => g && g.dispose());
   if (r.extraMats) new Set(r.extraMats).forEach(m => m && m.dispose());
   if (r.faceMat) r.faceMat.dispose();
@@ -227,7 +241,6 @@ function updateRagdolls(dt) {
       continue;
     }
 
-    // Smooth opacity fade during the final 1.4 seconds
     if (r.life >= RAGDOLL_FADE_START) {
       const a = Math.max(0, 1 - (r.life - RAGDOLL_FADE_START) / (RAGDOLL_LIFETIME - RAGDOLL_FADE_START));
       for (const pt of r.parts) {
@@ -246,7 +259,6 @@ function updateRagdolls(dt) {
     if (!r.asleep) {
       let maxSpeedSq = 0;
 
-      // 1. Verlet integration with mild air damping
       for (const pt of r.particlesArr) {
         const vx = (pt.x - pt.ox) * 0.985;
         const vy = (pt.y - pt.oy) * 0.985;
@@ -261,7 +273,6 @@ function updateRagdolls(dt) {
         if (spSq > maxSpeedSq) maxSpeedSq = spSq;
       }
 
-      // 2. Iterative distance constraint relaxation + world platform collision
       const hasPlatforms = typeof platforms !== 'undefined' && Array.isArray(platforms);
       for (let iter = 0; iter < 5; iter++) {
         for (const c of r.constraints) {
@@ -293,7 +304,6 @@ function updateRagdolls(dt) {
                 const vy = pt.y - pt.oy;
                 const vz = pt.z - pt.oz;
                 pt.y = floorY;
-                // Gentle bounce + surface friction
                 pt.oy = pt.y + (Math.abs(vy) > 0.08 ? vy * 0.28 : 0);
                 pt.ox = pt.x - vx * 0.74;
                 pt.oz = pt.z - vz * 0.74;
@@ -303,7 +313,6 @@ function updateRagdolls(dt) {
         }
       }
 
-      // 3. Auto-sleep settled corpses to save CPU
       if (maxSpeedSq < 0.0005 && r.life > 0.8) {
         r.stillTime += dt;
         if (r.stillTime > 0.65) r.asleep = true;
@@ -311,10 +320,9 @@ function updateRagdolls(dt) {
         r.stillTime = 0;
       }
 
-      // 4. Sync the 6 R6 meshes onto the solved particle frame
       const { pelvis, chest, head, lShoulder, rShoulder, lHand, rHand, lHip, rHip, lFoot, rFoot } = r.p;
 
-      // Torso basis from shoulder vector + spine vector
+      // Align torso orientation from shoulder & spine vectors
       const torsoMesh = r.parts[0].mesh;
       torsoMesh.position.set(
         (pelvis.x + chest.x) * 0.5,
@@ -328,8 +336,19 @@ function updateRagdolls(dt) {
       basisMat.makeBasis(xAxis, yAxis, zAxis);
       torsoMesh.quaternion.setFromRotationMatrix(basisMat);
 
-      // Head + limbs
-      _ragOrientLimb(r.parts[1].mesh, head, chest, upVec);
+      // Head keeps the exact torso forward orientation mixed softly onto the neck axis so hats/faces never spin sideways
+      const headMesh = r.parts[1].mesh;
+      headMesh.position.set(
+        (head.x + chest.x) * 0.5,
+        (head.y + chest.y) * 0.5,
+        (head.z + chest.z) * 0.5
+      );
+      yAxis.set(head.x - chest.x, head.y - chest.y, head.z - chest.z).normalize();
+      zAxis.crossVectors(xAxis, yAxis).normalize();
+      xAxis.crossVectors(yAxis, zAxis).normalize();
+      basisMat.makeBasis(xAxis, yAxis, zAxis);
+      headMesh.quaternion.setFromRotationMatrix(basisMat);
+
       _ragOrientLimb(r.parts[2].mesh, lShoulder, lHand, upVec);
       _ragOrientLimb(r.parts[3].mesh, rShoulder, rHand, upVec);
       _ragOrientLimb(r.parts[4].mesh, lHip, lFoot, upVec);
