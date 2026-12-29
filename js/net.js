@@ -272,6 +272,16 @@ const NetClient = {
       );
     }
     if (cnt) cnt.textContent = '';
+    const sDot = document.getElementById('startNetDot');
+    const sTxt = document.getElementById('startNetText');
+    if (sTxt) sTxt.textContent = state === 'online' ? `${this.remotes.size + 1} online` : (state === 'connecting' ? 'Connecting' : 'Solo');
+    if (sDot) {
+      sDot.className = 'w-2 h-2 rounded-full shrink-0 ' + (
+        state === 'online' ? 'bg-[#22c55e]' :
+        state === 'connecting' ? 'bg-[#f5cd30] animate-pulse' :
+        'bg-[#64748b]'
+      );
+    }
   },
 
   getArenaTimeSec() {
@@ -485,6 +495,7 @@ const NetClient = {
     if (r.rig.applyFaceTexture) r.rig.applyFaceTexture(look.head, look.face);
     else r.rig.applyHeadTint(look.head);
     if (r.rig.applyAccessories) r.rig.applyAccessories(look.hat, look.back);
+    if (r.rig.applyWeaponSkin) r.rig.applyWeaponSkin(look.weapon || 'classic');
     r.rig.mats.torso.color.setHex(look.torso);
     r.rig.mats.leftArm.color.setHex(look.leftArm);
     r.rig.mats.rightArm.color.setHex(look.rightArm);

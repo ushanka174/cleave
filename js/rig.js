@@ -40,7 +40,41 @@
       { id: 'jetpack',   label: 'Jetpack' }
     ];
     const VALID_HATS = new Set(HAT_ACCESSORIES.map(a => a.id));
+    const WEAPON_SKINS = [
+      { id: 'classic',  label: 'Classic',  blade: 0xffffff, emissive: 0x000000, emissiveIntensity: 0,    guard: 0x64748b, trim: 0xd9a441, grip: 0xffffff, roughness: 0.22, metalness: 0.88, clearcoat: 0.55, trailCore: 0xfff8dc, trailGlow: 0xf5cd30, alpha: 1 },
+      { id: 'crimson',  label: 'Crimson',  blade: 0xef4444, emissive: 0x991b1b, emissiveIntensity: 0.85, guard: 0x1f2937, trim: 0xf87171, grip: 0x450a0a, roughness: 0.20, metalness: 0.72, clearcoat: 0.78, trailCore: 0xfee2e2, trailGlow: 0xef4444, alpha: 1 },
+      { id: 'sunblade', label: 'Sunblade', blade: 0xfde047, emissive: 0xd97706, emissiveIntensity: 1.05, guard: 0x78350f, trim: 0xfef08a, grip: 0x451a03, roughness: 0.16, metalness: 0.92, clearcoat: 0.85, trailCore: 0xffffff, trailGlow: 0xfbbf24, alpha: 1 },
+      { id: 'void',     label: 'Obsidian', blade: 0x1e1b4b, emissive: 0x6d28d9, emissiveIntensity: 0.95, guard: 0x0f172a, trim: 0xa78bfa, grip: 0x09090b, roughness: 0.18, metalness: 0.82, clearcoat: 0.88, trailCore: 0xe9d5ff, trailGlow: 0x8b5cf6, alpha: 1 },
+      { id: 'frost',    label: 'Frost',    blade: 0xbae6fd, emissive: 0x0284c7, emissiveIntensity: 0.82, guard: 0x334155, trim: 0x7dd3fc, grip: 0x0c4a6e, roughness: 0.12, metalness: 0.35, clearcoat: 0.95, trailCore: 0xf0f9ff, trailGlow: 0x38bdf8, alpha: 0.86 },
+      { id: 'emerald',  label: 'Venom',    blade: 0x34d399, emissive: 0x059669, emissiveIntensity: 0.85, guard: 0x064e3b, trim: 0x6ee7b7, grip: 0x052e16, roughness: 0.20, metalness: 0.68, clearcoat: 0.78, trailCore: 0xd1fae5, trailGlow: 0x10b981, alpha: 1 }
+    ];
     const VALID_BACKS = new Set(BACK_ACCESSORIES.map(a => a.id));
+    const VALID_WEAPONS = new Set(WEAPON_SKINS.map(w => w.id));
+    const _weaponMatCache = new Map();
+    function getWeaponSkin(id) {
+      return WEAPON_SKINS.find(w => w.id === id) || WEAPON_SKINS[0];
+    }
+    function _getWeaponMats(id) {
+      const skin = getWeaponSkin(id);
+      if (_weaponMatCache.has(skin.id)) return _weaponMatCache.get(skin.id);
+      const bladeBase = sharedSwordParts[0].mat;
+      const gripBase = sharedSwordParts[3].mat;
+      const pack = {
+        blade: new THREE.MeshPhysicalMaterial({
+          map: bladeBase.map, color: skin.blade,
+          emissive: skin.emissive, emissiveIntensity: skin.emissiveIntensity,
+          roughness: skin.roughness, metalness: skin.metalness,
+          clearcoat: skin.clearcoat, clearcoatRoughness: 0.12,
+          transparent: skin.alpha < 0.99, opacity: skin.alpha,
+          side: THREE.DoubleSide, toneMapped: skin.emissiveIntensity < 0.7
+        }),
+        guard: new THREE.MeshStandardMaterial({ color: skin.guard, roughness: 0.26, metalness: 0.82 }),
+        trim: new THREE.MeshStandardMaterial({ color: skin.trim, roughness: 0.22, metalness: 0.86 }),
+        grip: new THREE.MeshStandardMaterial({ map: gripBase.map, color: skin.grip, roughness: 0.72, metalness: 0.14 })
+      };
+      _weaponMatCache.set(skin.id, pack);
+      return pack;
+    }
 
     function clearAccessoryGroup(group) {
       const geos = new Set();
@@ -1696,13 +1730,17 @@
       swordPivot.rotation.order = 'XYZ';
       swordPivot.rotation.set(Math.PI / 2, 0, 0);
       const swordGroup = new THREE.Group();
-      for (const sp of sharedSwordParts) {
+      const swordMeshes = [];
+      for (let spi = 0; spi < sharedSwordParts.length; spi++) {
+        const sp = sharedSwordParts[spi];
         const sm = new THREE.Mesh(sp.geo, sp.mat);
         sm.position.set(sp.pos[0], sp.pos[1], sp.pos[2]);
         sm.scale.set(sp.scale[0], sp.scale[1], sp.scale[2]);
         sm.castShadow = true;
         sm.userData.isSharedSword = true;
+        sm.userData.swordSlot = spi === 0 ? 'blade' : (spi === 1 ? 'guard' : (spi === 3 ? 'grip' : 'trim'));
         swordGroup.add(sm);
+        swordMeshes.push(sm);
       }
       swordPivot.add(swordGroup);
       rightArm.add(swordPivot);
@@ -1721,6 +1759,7 @@
       let currentFace = initialFace;
       let currentHat = 'none';
       let currentBack = 'none';
+      let currentWeapon = 'classic';
       let hatAnim = null;
       let backAnim = null;
 
@@ -1761,7 +1800,18 @@
         }
       };
 
+      const applyWeaponSkin = (weaponId) => {
+        const nextW = VALID_WEAPONS.has(weaponId) ? weaponId : 'classic';
+        if (nextW === currentWeapon && swordMeshes[0] && swordMeshes[0].material !== sharedSwordParts[0].mat) return;
+        currentWeapon = nextW;
+        const wMats = _getWeaponMats(nextW);
+        for (let i = 0; i < swordMeshes.length; i++) {
+          swordMeshes[i].material = wMats[swordMeshes[i].userData.swordSlot] || wMats.trim;
+        }
+      };
+
       applyAccessories(look.hat || 'none', look.back || 'none');
+      applyWeaponSkin(look.weapon || 'classic');
 
       const dispose = () => {
         Object.values(mats).forEach(m => m.dispose());
@@ -1774,7 +1824,8 @@
       return {
         root, bodyPivot, torso, head, faceMesh, faceMat, hatGroup, backGroup,
         leftArm, rightArm, leftLeg, rightLeg, swordPivot, mats,
-        applyHeadTint, applyFaceTexture, applyAccessories,
+        applyHeadTint, applyFaceTexture, applyAccessories, applyWeaponSkin,
+        getWeapon: () => currentWeapon,
         getHatAnim: () => hatAnim,
         getBackAnim: () => backAnim,
         getHat: () => currentHat,
@@ -2016,7 +2067,7 @@
 
           if (p >= 0.22 && !ent.swingVfxFired) {
             ent.swingVfxFired = true;
-            spawnSlashArc(ent.pos, ent.yaw, false, ent.comboStep || 0);
+            spawnSlashArc(ent.pos, ent.yaw, false, ent.comboStep || 0, rig.getWeapon ? rig.getWeapon() : 'classic');
           }
           if (p >= 0.39 && !ent.sparkVfxFired) {
             ent.sparkVfxFired = true;
@@ -2069,7 +2120,7 @@
 
           if (p >= 0.20 && !ent.swingVfxFired) {
             ent.swingVfxFired = true;
-            spawnSlashArc(ent.pos, ent.yaw, true, 0);
+            spawnSlashArc(ent.pos, ent.yaw, true, 0, rig.getWeapon ? rig.getWeapon() : 'classic');
           }
           if (p >= 0.30 && !ent.sparkVfxFired) {
             ent.sparkVfxFired = true;

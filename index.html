@@ -14,7 +14,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
+<body class="menu-open">
   <canvas id="gameCanvas"></canvas>
 
   <!-- Loading Overlay -->
@@ -33,8 +33,40 @@
     </svg>
   </div>
 
+  <!-- Start Menu Overlay (anti-slop: unboxed left-aligned layout over live 3D arena) -->
+  <div id="startMenu" class="fixed inset-0 z-40 flex flex-col justify-between p-7 sm:p-14 pointer-events-none">
+    <div class="max-w-xs my-auto pointer-events-auto">
+      <div class="start-status-row">
+        <span id="startNetDot" class="w-2 h-2 rounded-full bg-[#64748b] shrink-0"></span>
+        <span id="startNetText" class="tabular-nums">Solo</span>
+        <span class="start-sep">&middot;</span>
+        <span id="startUserText" class="truncate">Guest</span>
+      </div>
+      <h1 class="start-title">CLEAVE</h1>
+      <div class="mt-7 flex flex-col gap-3 w-56">
+        <button id="startPlayBtn" class="start-play-btn">Play</button>
+        <nav class="start-secondary-list" aria-label="Menu">
+          <button id="startSkinBtn" type="button" class="start-link-btn">
+            <span>Account &amp; Skin</span>
+            <span id="startSkinState" class="start-link-meta">Local</span>
+          </button>
+          <button id="startSoundBtn" type="button" class="start-link-btn">
+            <span>Audio</span>
+            <span id="startSoundState" class="start-link-meta">On</span>
+          </button>
+        </nav>
+      </div>
+    </div>
+    <div class="start-hint pointer-events-none flex flex-wrap items-center gap-x-4 gap-y-1.5">
+      <span><kbd class="keycap">WASD</kbd> Move</span>
+      <span><kbd class="keycap">Click</kbd> Slash</span>
+      <span><kbd class="keycap">V</kbd> Shiftlock</span>
+      <span><kbd class="keycap">Space</kbd> Jump</span>
+    </div>
+  </div>
+
   <!-- Top-Left: Minimal HP Bar + Online Player Count -->
-  <div class="fixed top-3 left-3 z-20 flex items-center gap-1.5">
+  <div class="in-game-hud fixed top-3 left-3 z-20 flex items-center gap-1.5">
     <div class="hud-panel px-2.5 py-1.5 flex items-center gap-2 pointer-events-none">
       <span class="text-[10px] font-extrabold uppercase tracking-wider text-[#98a2b9]">HP</span>
       <div class="h-2.5 w-20 sm:w-28 rounded-[3px] bg-[#101318] border border-[#0e1116] overflow-hidden">
@@ -66,7 +98,7 @@
   </div>
 
   <!-- Top-Right: Ultra-Clean 3-Button Strip (Chat, Admin if authorized, Menu) -->
-  <div class="fixed top-3 right-3 z-20 flex items-center">
+  <div class="in-game-hud fixed top-3 right-3 z-20 flex items-center">
     <div class="hud-btn-group">
       <button id="chatToggleBtn" title="Chat (Enter)" aria-label="Chat">
         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
@@ -297,6 +329,10 @@
           <div class="text-[10px] font-extrabold uppercase tracking-wider text-[#98a2b3]">Back Accessory</div>
           <div id="backPicker" class="grid grid-cols-4 gap-1"></div>
         </div>
+        <div class="space-y-1.5 border-t border-[#303742] pt-2">
+          <div class="text-[10px] font-extrabold uppercase tracking-wider text-[#98a2b3]">Weapon Skin</div>
+          <div id="weaponPicker" class="grid grid-cols-3 gap-1"></div>
+        </div>
         <button id="saveSkinBtn" class="hud-btn active w-full !min-h-[34px] !text-[12px]">Save Skin</button>
         <div id="skinStatus" class="text-[11px] text-[#98a2b3] text-center min-h-[16px]"></div>
       </div>
@@ -342,7 +378,7 @@
   </div>
 
   <!-- Virtual Analog Joystick & Touch Action Buttons -->
-  <div id="touchControls" class="fixed z-20 items-end justify-between pointer-events-none">
+  <div id="touchControls" class="in-game-hud fixed z-20 items-end justify-between pointer-events-none">
     <div id="joystickBase" class="joystick-base pointer-events-auto" aria-label="Movement Joystick">
       <div class="joystick-ring"></div>
       <div id="joystickKnob" class="joystick-knob"></div>

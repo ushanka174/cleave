@@ -3,12 +3,12 @@
 
 const COMBAT = {
   // Matches server/server.js combat constants
-  SLASH_HIT_MS: 115,
-  LUNGE_HIT_MS: 105,
+  SLASH_HIT_MS: 90,
+  LUNGE_HIT_MS: 75,
   SLASH_COOLDOWN_S: 0.28,
   LUNGE_COOLDOWN_S: 0.38,
-  SLASH: { reach: 6.2, arcCos: Math.cos(Math.PI * 0.46), damage: 12 },
-  LUNGE: { reach: 8.4, arcCos: Math.cos(Math.PI * 0.34), damage: 22 }
+  SLASH: { reach: 7.4, innerReach: 2.3, arcCos: Math.cos(Math.PI * 0.50), damage: 12 },
+  LUNGE: { reach: 9.8, innerReach: 2.5, arcCos: Math.cos(Math.PI * 0.38), damage: 22 }
 };
 
 function spawnDamageNumber(worldPos, text, crit) {

@@ -20,8 +20,8 @@ const store = new Store();
 const MAX_CONNS_PER_IP = parseInt(process.env.MAX_CONNS_PER_IP || '6', 10);
 
 const COMBAT = {
-  SLASH: { reach: 6.2, arcCos: Math.cos(Math.PI * 0.46), damage: 12, knock: 14, cooldownMs: 280, hitDelayMs: 115, koPoints: 10 },
-  LUNGE: { reach: 8.4, arcCos: Math.cos(Math.PI * 0.34), damage: 22, knock: 26, cooldownMs: 380, hitDelayMs: 105, koPoints: 15 },
+  SLASH: { reach: 7.4, innerReach: 2.3, arcCos: Math.cos(Math.PI * 0.50), damage: 12, knock: 14, cooldownMs: 280, hitDelayMs: 90, hitWindowMs: 105, koPoints: 10 },
+  LUNGE: { reach: 9.8, innerReach: 2.5, arcCos: Math.cos(Math.PI * 0.38), damage: 22, knock: 26, cooldownMs: 380, hitDelayMs: 75, hitWindowMs: 135, koPoints: 15 },
   STREAK_BONUS_STEP: 5,
   STREAK_BONUS_CAP: 25,
   REGEN_DELAY_MS: 3000,
@@ -420,22 +420,34 @@ function respawnPlayer(p) {
 function resolvePendingAttackHits(attacker) {
   const atk = attacker.pendingAttack;
   if (!atk) return;
-  attacker.pendingAttack = null;
-  if (!attacker.alive || !attacker.swordEquipped || attacker.climbing) return;
   const now = Date.now();
+  if (!attacker.alive || !attacker.swordEquipped || attacker.climbing) {
+    attacker.pendingAttack = null;
+    return;
+  }
   const spec = atk.kind === 'lunge' ? COMBAT.LUNGE : COMBAT.SLASH;
-  const fx = Math.sin(atk.yaw);
-  const fz = Math.cos(atk.yaw);
+  const yaw = Number.isFinite(attacker.yaw) ? attacker.yaw : atk.yaw;
+  const fx = Math.sin(yaw);
+  const fz = Math.cos(yaw);
+  const targetRadius = 1.15; // R6 torso/arm capsule padding
 
   for (const target of players.values()) {
     if (target.id === attacker.id || !target.alive || target.godMode) continue;
+    if (atk.hitTargets.has(target.id)) continue;
+
     const dx = target.x - attacker.x;
     const dz = target.z - attacker.z;
     const dist = Math.hypot(dx, dz);
-    if (dist < 0.01 || dist > spec.reach) continue;
-    if (Math.abs(target.y - attacker.y) > 4.8) continue;
-    if ((dx * fx + dz * fz) / dist < spec.arcCos) continue;
+    if (dist > spec.reach + targetRadius) continue;
 
+    // Proper 3D R6 vertical capsule overlap (feet=y, head≈y+5.2) with generous sword swing height
+    if (target.y + 5.2 < attacker.y - 1.5 || target.y > attacker.y + 6.2) continue;
+
+    // Point-blank torso overlap always connects (fixes zero-distance & hugging whiff bugs)
+    const inArc = dist <= spec.innerReach || ((dx * fx + dz * fz) / Math.max(dist, 1e-4)) >= spec.arcCos;
+    if (!inArc) continue;
+
+    atk.hitTargets.add(target.id);
     target.hp = Math.max(0, target.hp - spec.damage);
     target.lastHurtMs = now;
     target.lastAttackerId = attacker.id;
@@ -456,6 +468,10 @@ function resolvePendingAttackHits(attacker) {
       handleKO(target, attacker, atk.kind);
     }
   }
+
+  if (now >= atk.hitEndMs) {
+    attacker.pendingAttack = null;
+  }
 }
 
 function queueServerAttack(attacker, kind, yawOverride) {
@@ -470,7 +486,7 @@ function queueServerAttack(attacker, kind, yawOverride) {
   attacker.yaw = yaw;
   if (atkKind === 'lunge') attacker.kbGraceUntil = now + 900;
 
-  attacker.pendingAttack = { kind: atkKind, yaw, hitAtMs: now + spec.hitDelayMs };
+  attacker.pendingAttack = { kind: atkKind, yaw, hitAtMs: now + spec.hitDelayMs, hitEndMs: now + spec.hitDelayMs + spec.hitWindowMs, hitTargets: new Set() };
 
   broadcast({
     t: 'attack',

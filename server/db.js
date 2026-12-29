@@ -55,7 +55,8 @@ const DEFAULT_SKIN = {
   rightLeg: '#1e293b',
   face: 'smile',
   hat: 'none',
-  back: 'none'
+  back: 'none',
+  weapon: 'classic'
 };
 
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
@@ -70,6 +71,9 @@ const VALID_HATS = new Set([
 const VALID_BACKS = new Set([
   'none', 'cape', 'wings', 'darkwings', 'katana', 'shield', 'jetpack'
 ]);
+const VALID_WEAPONS = new Set([
+  'classic', 'crimson', 'sunblade', 'void', 'frost', 'emerald'
+]);
 
 function sanitizeSkin(raw, fallback = DEFAULT_SKIN) {
   const src = raw && typeof raw === 'object' ? raw : {};
@@ -79,7 +83,9 @@ function sanitizeSkin(raw, fallback = DEFAULT_SKIN) {
   const rawBack = typeof src.back === 'string' ? src.back.trim().toLowerCase() : '';
   const face = VALID_FACES.has(rawFace) ? rawFace : (VALID_FACES.has(fallback.face) ? fallback.face : 'smile');
   const hat = VALID_HATS.has(rawHat) ? rawHat : (VALID_HATS.has(fallback.hat) ? fallback.hat : 'none');
+  const rawWeapon = typeof src.weapon === 'string' ? src.weapon.trim().toLowerCase() : '';
   const back = VALID_BACKS.has(rawBack) ? rawBack : (VALID_BACKS.has(fallback.back) ? fallback.back : 'none');
+  const weapon = VALID_WEAPONS.has(rawWeapon) ? rawWeapon : (VALID_WEAPONS.has(fallback.weapon) ? fallback.weapon : 'classic');
   return {
     head: pick('head'),
     torso: pick('torso'),
@@ -89,7 +95,8 @@ function sanitizeSkin(raw, fallback = DEFAULT_SKIN) {
     rightLeg: pick('rightLeg'),
     face,
     hat,
-    back
+    back,
+    weapon
   };
 }
 

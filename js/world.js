@@ -76,6 +76,13 @@
     let planarReflector = null;
     let _reflFrame = 0;
     let _reflCam = null;
+    const occluders = [];
+    const _cullFrustum = new THREE.Frustum();
+    const _cullProjScreen = new THREE.Matrix4();
+    const _cullSphere = new THREE.Sphere();
+    const _cullPos = new THREE.Vector3();
+    let _cullFrame = 0;
+    window.__cullStats = { tested: 0, frustumCulled: 0, occluded: 0, visible: 0 };
 
     function buildSFOTHMap() {
       // Warm sunset lighting harmonized with the fiery crimson-gold skybox
@@ -459,11 +466,28 @@
       addBox(231, 13.5, -14, 10, 1.6, 10, PAL.stone);        // step 1 from X=226, Y=12
       addBox(239, 16.5, -16, 10, 1.6, 10, PAL.trim);         // step 2
       addBox(254, 19.0, -18, 24, 2.0, 24, PAL.dark, 1, { isDeck: true }); // top = 20.0
-      for (let cx = 0; cx < 6; cx++) {
-        for (let cz = 0; cz < 6; cz++) {
-          const isLight = (cx + cz) % 2 === 0;
-          addBox(244 + cx * 4, 20.12, -28 + cz * 4, 4, 0.24, 4, isLight ? '#d6d3d1' : '#1f1d1b', 1, { decorOnly: true });
+      // Instanced chessboard tiles (36 tiles -> 2 draw calls)
+      {
+        const tileGeo = new THREE.BoxGeometry(4, 0.24, 4);
+        const lightMat = new THREE.MeshPhysicalMaterial({ color: 0xd6d3d1, roughness: 0.28, metalness: 0.08, clearcoat: 0.58, clearcoatRoughness: 0.16 });
+        const darkMat  = new THREE.MeshPhysicalMaterial({ color: 0x1f1d1b, roughness: 0.22, metalness: 0.18, clearcoat: 0.72, clearcoatRoughness: 0.12 });
+        const lightIM = new THREE.InstancedMesh(tileGeo, lightMat, 18);
+        const darkIM  = new THREE.InstancedMesh(tileGeo, darkMat, 18);
+        const dummy = new THREE.Object3D();
+        let li = 0, di = 0;
+        for (let cx = 0; cx < 6; cx++) {
+          for (let cz = 0; cz < 6; cz++) {
+            dummy.position.set(244 + cx * 4, 20.12, -28 + cz * 4);
+            dummy.updateMatrix();
+            if ((cx + cz) % 2 === 0) lightIM.setMatrixAt(li++, dummy.matrix);
+            else darkIM.setMatrixAt(di++, dummy.matrix);
+          }
         }
+        lightIM.instanceMatrix.needsUpdate = true;
+        darkIM.instanceMatrix.needsUpdate = true;
+        lightIM.matrixAutoUpdate = false; lightIM.updateMatrix();
+        darkIM.matrixAutoUpdate = false; darkIM.updateMatrix();
+        scene.add(lightIM, darkIM);
       }
 
       // 7C. FAR WEST: ASHEN WATCHTOWER & RUINED AQUEDUCT (X = -222..-166, Z = -28..28, top = 8)
@@ -644,6 +668,15 @@
           tiltZ: 0
         };
         platforms.push(plat);
+        // Register large solid opaque structures as conservative software occluders
+        if (alpha > 0.95 && !isDisappear && !isWobbly && (w >= 12 || h >= 12 || d >= 12) && Math.min(w, h, d) >= 2.0) {
+          const pad = 1.05; // shrink slightly so edges never falsely pop
+          occluders.push({
+            minX: plat.minX + pad, maxX: plat.maxX - pad,
+            minY: plat.minY + Math.min(0.6, h * 0.15), maxY: plat.maxY - Math.min(0.6, h * 0.15),
+            minZ: plat.minZ + pad, maxZ: plat.maxZ - pad
+          });
+        }
 
         if (isDisappear) {
           const seedPhase = Math.abs(Math.sin(cx * 0.73 + cz * 0.41));
@@ -724,7 +757,7 @@
         halo.scale.set(5.6, 6.2, 1);
         g.add(foot, bowl, outer, core, halo);
         scene.add(g);
-        ambientProps.flames.push({ outer, core, halo, phase: i * 1.37, baseScale: 5.6 });
+        ambientProps.flames.push({ group: g, outer, core, halo, phase: i * 1.37, baseScale: 5.6, radius: 7.0, culled: false });
         if (b.withLight) {
           const pl = new THREE.PointLight(0xff8c3a, 1.35, 34, 1.7);
           pl.position.set(b.x, b.baseY + 2.8 * b.scale, b.z);
@@ -900,7 +933,7 @@
         pl.position.set(0, 2.6, 0);
         cf.add(outer, core, halo, pl);
         scene.add(cf);
-        ambientProps.flames.push({ outer, core, halo, phase: 4.2, baseScale: 8.2 });
+        ambientProps.flames.push({ group: cf, outer, core, halo, phase: 4.2, baseScale: 8.2, radius: 9.5, culled: false });
         ambientProps.lights.push({ light: pl, phase: 3.1, base: 1.8 });
       }
 
@@ -947,7 +980,7 @@
 
       // --- PLANAR REFLECTION (Central Courtyard polished stone Fresnel mirror) ---
       try {
-        const reflRT = new THREE.WebGLRenderTarget(512, 512, {
+        const reflRT = new THREE.WebGLRenderTarget(256, 256, {
           minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
           format: THREE.RGBAFormat, depthBuffer: true, stencilBuffer: false
         });
@@ -1055,9 +1088,11 @@
         mesh.position.set(x, y, z);
         mesh.rotation.set(rotX, 0, rotZ);
         mesh.frustumCulled = true;
+        mesh.matrixAutoUpdate = false;
+        mesh.updateMatrix();
         mesh.renderOrder = 3;
         scene.add(mesh);
-        ambientProps.shafts.push({ mat, baseOpacity: opacity, phase });
+        ambientProps.shafts.push({ mesh, mat, baseOpacity: opacity, phase, radius: Math.max(botR, height * 0.55), culled: false });
       };
       // Sun god-rays angled from SUN_OFFSET (58, 96, 44) across hero landmarks
       makeVolShaft(12, 34, 8, 9, 26, 76, 0xffd08a, 0.085, -0.34, 0.42, 0.0);
@@ -1098,6 +1133,7 @@
       const t = ambientProps.time;
       for (let i = 0; i < ambientProps.flames.length; i++) {
         const f = ambientProps.flames[i];
+        if (f.culled) continue;
         const flick = 0.88 + Math.sin(t * 11.5 + f.phase) * 0.14 + Math.cos(t * 19.3 + f.phase * 2) * 0.08;
         f.outer.scale.set(0.95 + (flick - 0.88) * 0.4, flick, 0.95 + (flick - 0.88) * 0.4);
         f.core.scale.set(1, 0.9 + Math.sin(t * 15.2 + f.phase) * 0.16, 1);
@@ -1122,10 +1158,12 @@
       }
       for (let i = 0; i < ambientProps.lights.length; i++) {
         const l = ambientProps.lights[i];
+        if (l.culled) { l.light.intensity = 0; continue; }
         l.light.intensity = l.base * (0.9 + Math.sin(t * 9.8 + l.phase) * 0.12 + Math.cos(t * 16.4 + l.phase) * 0.06);
       }
       for (let i = 0; i < ambientProps.banners.length; i++) {
         const b = ambientProps.banners[i];
+        if (b.culled) continue;
         b.pivot.rotation.x = 0.08 + Math.sin(t * 2.8 + b.phase) * 0.08;
         b.cloth.rotation.x = Math.sin(t * 4.4 + b.phase) * 0.05;
       }
@@ -1140,16 +1178,131 @@
       }
       for (let i = 0; i < ambientProps.shafts.length; i++) {
         const sh = ambientProps.shafts[i];
+        if (sh.culled) continue;
         sh.mat.uniforms.uTime.value = t + sh.phase;
         sh.mat.uniforms.uOpacity.value = sh.baseOpacity * (0.9 + Math.sin(t * 0.7 + sh.phase) * 0.1);
       }
     }
 
+
+    // Fast slab test: returns true if segment from cam -> target is strictly blocked by any large opaque occluder
+    function _isSegmentOccluded(cx, cy, cz, tx, ty, tz) {
+      const dx = tx - cx, dy = ty - cy, dz = tz - cz;
+      const dist = Math.hypot(dx, dy, dz);
+      if (dist < 30) return false;
+      const invX = Math.abs(dx) > 1e-6 ? 1 / dx : 0;
+      const invY = Math.abs(dy) > 1e-6 ? 1 / dy : 0;
+      const invZ = Math.abs(dz) > 1e-6 ? 1 / dz : 0;
+      for (let i = 0; i < occluders.length; i++) {
+        const b = occluders[i];
+        if (cx > b.minX && cx < b.maxX && cy > b.minY && cy < b.maxY && cz > b.minZ && cz < b.maxZ) continue;
+        let tmin = 0.02, tmax = 0.96;
+        if (invX) {
+          let t1 = (b.minX - cx) * invX, t2 = (b.maxX - cx) * invX;
+          if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+          tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+          if (tmin > tmax) continue;
+        } else if (cx < b.minX || cx > b.maxX) continue;
+        if (invY) {
+          let t1 = (b.minY - cy) * invY, t2 = (b.maxY - cy) * invY;
+          if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+          tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+          if (tmin > tmax) continue;
+        } else if (cy < b.minY || cy > b.maxY) continue;
+        if (invZ) {
+          let t1 = (b.minZ - cz) * invZ, t2 = (b.maxZ - cz) * invZ;
+          if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+          tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+          if (tmin > tmax) continue;
+        } else if (cz < b.minZ || cz > b.maxZ) continue;
+        return true;
+      }
+      return false;
+    }
+
+    function updateSceneCulling() {
+      if (!camera) return;
+      camera.updateMatrixWorld();
+      _cullProjScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      _cullFrustum.setFromProjectionMatrix(_cullProjScreen);
+
+      const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
+      const runOcc = (++_cullFrame % 4 === 0);
+      let tested = 0, frustumCulled = 0, occluded = 0, visible = 0;
+
+      const testObj = (item, obj, radius, allowOcc, topOffY) => {
+        if (!obj) return;
+        tested++;
+        obj.getWorldPosition(_cullPos);
+        _cullSphere.set(_cullPos, radius);
+        const inFrustum = _cullFrustum.intersectsSphere(_cullSphere);
+        if (!inFrustum) {
+          obj.visible = false;
+          item.culled = true;
+          item._occ = false;
+          frustumCulled++;
+          return;
+        }
+        if (allowOcc && runOcc) {
+          const hitCenter = _isSegmentOccluded(cx, cy, cz, _cullPos.x, _cullPos.y, _cullPos.z);
+          const hitTop = hitCenter ? _isSegmentOccluded(cx, cy, cz, _cullPos.x, _cullPos.y + topOffY, _cullPos.z) : false;
+          item._occ = hitCenter && hitTop;
+        }
+        const isOcc = Boolean(allowOcc && item._occ);
+        obj.visible = !isOcc;
+        item.culled = isOcc;
+        if (isOcc) occluded++;
+        else visible++;
+      };
+
+      for (let i = 0; i < ambientProps.flames.length; i++) {
+        const f = ambientProps.flames[i];
+        testObj(f, f.group, f.radius || 7.0, true, 3.2);
+      }
+      for (let i = 0; i < ambientProps.banners.length; i++) {
+        const b = ambientProps.banners[i];
+        testObj(b, b.pivot, 11.0, true, 2.0);
+      }
+      for (let i = 0; i < ambientProps.lanterns.length; i++) {
+        const ln = ambientProps.lanterns[i];
+        testObj(ln, ln.group, 4.5, true, 1.5);
+      }
+      for (let i = 0; i < ambientProps.glows.length; i++) {
+        const g = ambientProps.glows[i];
+        testObj(g, g.sprite, Math.max(4.0, g.base || 5.0), true, 2.0);
+      }
+      for (let i = 0; i < ambientProps.shafts.length; i++) {
+        const sh = ambientProps.shafts[i];
+        testObj(sh, sh.mesh, sh.radius || 32.0, false, 0);
+      }
+      for (let i = 0; i < ambientProps.lights.length; i++) {
+        const l = ambientProps.lights[i];
+        tested++;
+        l.light.getWorldPosition(_cullPos);
+        _cullSphere.set(_cullPos, (l.light.distance || 34) + 2);
+        const inFrustum = _cullFrustum.intersectsSphere(_cullSphere);
+        l.culled = !inFrustum;
+        if (!inFrustum) {
+          l.light.intensity = 0; // KEEP visible=true so Three.js NEVER recompiles shaders!
+          frustumCulled++;
+        } else {
+          visible++;
+        }
+      }
+
+      window.__cullStats.tested = tested;
+      window.__cullStats.frustumCulled = frustumCulled;
+      window.__cullStats.occluded = occluded;
+      window.__cullStats.visible = visible;
+    }
+
+    const _reflLookDir = new THREE.Vector3();
+    const _reflTarget = new THREE.Vector3();
     function updatePlanarReflections() {
       if (!planarReflector || !_reflCam || !renderer || !camera) return;
       _reflFrame++;
       // Throttle to every 2nd frame for smooth mobile/laptop FPS
-      if (_reflFrame % 2 !== 0) return;
+      if (_reflFrame % 3 !== 0) return;
       // Skip rendering when player/camera is far from courtyard or beneath the floor
       if (camera.position.y < planarReflector.planeY + 0.15) return;
       const distSq = camera.position.x * camera.position.x + camera.position.z * camera.position.z;
@@ -1162,12 +1315,11 @@
       _reflCam.far = camera.far;
       _reflCam.position.set(camera.position.x, 2 * planeY - camera.position.y, camera.position.z);
 
-      const lookDir = new THREE.Vector3();
-      camera.getWorldDirection(lookDir);
-      const target = camera.position.clone().add(lookDir);
-      target.y = 2 * planeY - target.y;
+      camera.getWorldDirection(_reflLookDir);
+      _reflTarget.copy(camera.position).add(_reflLookDir);
+      _reflTarget.y = 2 * planeY - _reflTarget.y;
       _reflCam.up.set(0, 1, 0);
-      _reflCam.lookAt(target);
+      _reflCam.lookAt(_reflTarget);
       _reflCam.updateMatrixWorld();
       _reflCam.updateProjectionMatrix();
 

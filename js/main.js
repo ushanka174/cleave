@@ -13,6 +13,7 @@
 
 
     let lbMode = 'live';
+    window.inStartMenu = true;
     let currentSkin = {
       head: '#fcd5b5',
       torso: '#dc2626',
@@ -22,11 +23,13 @@
       rightLeg: '#1e293b',
       face: 'smile',
       hat: 'none',
-      back: 'none'
+      back: 'none',
+      weapon: 'classic'
     };
     const isSelectableFace = (id) => typeof id === 'string' && typeof FACE_EXPRESSIONS !== 'undefined' && FACE_EXPRESSIONS.some(f => f.id === id);
     const isValidHat = (id) => typeof id === 'string' && typeof VALID_HATS !== 'undefined' && VALID_HATS.has(id);
     const isValidBack = (id) => typeof id === 'string' && typeof VALID_BACKS !== 'undefined' && VALID_BACKS.has(id);
+    const isValidWeapon = (id) => typeof id === 'string' && typeof VALID_WEAPONS !== 'undefined' && VALID_WEAPONS.has(id);
     try {
       const savedSkin = JSON.parse(localStorage.getItem('sfoth_custom_skin') || 'null');
       if (savedSkin && typeof savedSkin === 'object') {
@@ -38,6 +41,7 @@
         if (isSelectableFace(savedSkin.face)) currentSkin.face = savedSkin.face;
         if (isValidHat(savedSkin.hat)) currentSkin.hat = savedSkin.hat;
         if (isValidBack(savedSkin.back)) currentSkin.back = savedSkin.back;
+        if (isValidWeapon(savedSkin.weapon)) currentSkin.weapon = savedSkin.weapon;
       }
     } catch (_) {}
 
@@ -59,6 +63,9 @@
       document.querySelectorAll('[data-back-id]').forEach(btn => {
         btn.classList.toggle('active', btn.getAttribute('data-back-id') === currentSkin.back);
       });
+      document.querySelectorAll('[data-weapon-id]').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-weapon-id') === currentSkin.weapon);
+      });
       const sw = document.getElementById('lookSwatch');
       if (sw) sw.style.background = currentSkin.torso;
     }
@@ -73,11 +80,13 @@
       if (isSelectableFace(skin.face)) currentSkin.face = skin.face;
       if (isValidHat(skin.hat)) currentSkin.hat = skin.hat;
       if (isValidBack(skin.back)) currentSkin.back = skin.back;
+      if (isValidWeapon(skin.weapon)) currentSkin.weapon = skin.weapon;
       if (typeof player !== 'undefined') player.face = currentSkin.face;
       if (playerRig) {
         if (playerRig.applyFaceTexture) playerRig.applyFaceTexture(hexToInt(currentSkin.head, 0xfcd5b5), currentSkin.face);
         else playerRig.applyHeadTint(hexToInt(currentSkin.head, 0xfcd5b5));
         if (playerRig.applyAccessories) playerRig.applyAccessories(currentSkin.hat, currentSkin.back);
+        if (playerRig.applyWeaponSkin) playerRig.applyWeaponSkin(currentSkin.weapon);
         playerRig.mats.torso.color.setHex(hexToInt(currentSkin.torso, 0xdc2626));
         playerRig.mats.leftArm.color.setHex(hexToInt(currentSkin.leftArm, 0xfcd5b5));
         playerRig.mats.rightArm.color.setHex(hexToInt(currentSkin.rightArm, 0xfcd5b5));
@@ -102,7 +111,8 @@
         rightLeg: toHex(look.rightLeg),
         face: currentSkin.face,
         hat: currentSkin.hat,
-        back: currentSkin.back
+        back: currentSkin.back,
+        weapon: currentSkin.weapon
       }, true);
       const lt = document.getElementById('lookText');
       if (lt) lt.textContent = look.name;
@@ -236,6 +246,10 @@
       const accBtnText = document.getElementById('accountBtnText');
 
       if (typeof updateAdminUI === 'function') updateAdminUI();
+      const sUser = document.getElementById('startUserText');
+      const sSkin = document.getElementById('startSkinState');
+      if (sUser) sUser.textContent = u ? u.username : 'Guest';
+      if (sSkin) sSkin.textContent = u ? 'Synced' : 'Local';
       if (u) {
         if (loggedOutBox) loggedOutBox.classList.add('hidden');
         if (loggedInBox) loggedInBox.classList.remove('hidden');
@@ -485,10 +499,12 @@
       const dt = Math.min(0.25, Math.max(0.001, (now - lastTime) / 1000 || 0.016));
       lastTime = now;
 
-      accum += dt;
-      while (accum >= FIXED_DT) {
-        updatePlayer(FIXED_DT);
-        accum -= FIXED_DT;
+      if (!window.inStartMenu) {
+        accum += dt;
+        while (accum >= FIXED_DT) {
+          updatePlayer(FIXED_DT);
+          accum -= FIXED_DT;
+        }
       }
       updateSFOTHMechanisms(dt);
       if (typeof updateRagdolls === 'function') updateRagdolls(dt);
@@ -499,9 +515,11 @@
         const sx = Math.round(player.pos.x / snap) * snap;
         const sy = Math.round(player.pos.y / snap) * snap;
         const sz = Math.round(player.pos.z / snap) * snap;
-        sunRef.target.position.set(sx, sy, sz);
-        sunRef.position.set(sx + SUN_OFFSET.x, sy + SUN_OFFSET.y, sz + SUN_OFFSET.z);
-        sunRef.target.updateMatrixWorld();
+        if (sunRef.target.position.x !== sx || sunRef.target.position.y !== sy || sunRef.target.position.z !== sz) {
+          sunRef.target.position.set(sx, sy, sz);
+          sunRef.position.set(sx + SUN_OFFSET.x, sy + SUN_OFFSET.y, sz + SUN_OFFSET.z);
+          sunRef.target.updateMatrixWorld();
+        }
       }
       updateCamera(dt);
 
@@ -549,9 +567,10 @@
         }
       }
 
+      if (typeof updateSceneCulling === 'function') updateSceneCulling();
       if (typeof updatePlanarReflections === 'function') updatePlanarReflections();
       if (typeof PostFX !== 'undefined' && PostFX.ready) {
-        PostFX.updatePerfScaler(dt, now);
+        PostFX.updateMotionBlur(dt);
         PostFX.render(scene, camera);
       } else {
         renderer.render(scene, camera);
@@ -1070,6 +1089,7 @@
       if (typeof FACE_EXPRESSIONS !== 'undefined') buildPickerButtons('facePicker', FACE_EXPRESSIONS, 'data-face-id', 'face');
       if (typeof HAT_ACCESSORIES !== 'undefined') buildPickerButtons('hatPicker', HAT_ACCESSORIES, 'data-hat-id', 'hat');
       if (typeof BACK_ACCESSORIES !== 'undefined') buildPickerButtons('backPicker', BACK_ACCESSORIES, 'data-back-id', 'back');
+      if (typeof WEAPON_SKINS !== 'undefined') buildPickerButtons('weaponPicker', WEAPON_SKINS, 'data-weapon-id', 'weapon');
       syncSkinPickers();
 
       const saveSkinBtn = document.getElementById('saveSkinBtn');
@@ -1145,7 +1165,8 @@
     function init() {
       const canvas = document.getElementById('gameCanvas');
       renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      const _isCoarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, _isCoarse ? 1 : 1.5));
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1187,6 +1208,78 @@
       updateLeaderboardUI();
       if (typeof NetClient !== 'undefined') NetClient.connect();
 
+      // Start Menu controls
+      const startMenuEl = document.getElementById('startMenu');
+      const startPlayBtn = document.getElementById('startPlayBtn');
+      const startSkinBtn = document.getElementById('startSkinBtn');
+      const startSoundBtn = document.getElementById('startSoundBtn');
+      const syncStartSoundLabel = () => {
+        const sState = document.getElementById('startSoundState');
+        if (sState) sState.textContent = (typeof AudioFX !== 'undefined' && AudioFX.muted) ? 'Off' : 'On';
+      };
+      const enterGame = () => {
+        if (!window.inStartMenu) return;
+        window.inStartMenu = false;
+        document.body.classList.remove('menu-open');
+        if (startMenuEl) startMenuEl.classList.add('dismissed');
+        if (typeof AudioFX !== 'undefined' && AudioFX.unlock) AudioFX.unlock();
+        if (typeof AudioFX !== 'undefined' && AudioFX.playClick) AudioFX.playClick();
+      };
+      if (startPlayBtn) startPlayBtn.addEventListener('click', enterGame);
+      if (startSkinBtn) startSkinBtn.addEventListener('click', () => {
+        const am = document.getElementById('accountModal');
+        if (am) {
+          am.classList.remove('hidden');
+          updateAccountUI();
+          syncSkinPickers();
+        }
+      });
+      if (startSoundBtn) startSoundBtn.addEventListener('click', () => {
+        if (typeof AudioFX !== 'undefined') AudioFX.setMuted(!AudioFX.muted);
+        syncStartSoundLabel();
+        saveCurrentPrefs();
+      });
+      syncStartSoundLabel();
+      window.addEventListener('keydown', (e) => {
+        if (!window.inStartMenu) return;
+        const tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+        const am = document.getElementById('accountModal');
+        if (am && !am.classList.contains('hidden')) return;
+        if (e.code === 'Enter' || e.code === 'Space') {
+          e.preventDefault();
+          enterGame();
+        }
+      });
+
+      // Optimization: pause RAF loop when browser tab is hidden to save CPU/GPU/battery
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+        } else if (!rafId) {
+          lastTime = performance.now();
+          rafId = requestAnimationFrame(loop);
+        }
+      });
+
+      // Optimization: graceful WebGL context loss handling
+      canvas.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+        if (typeof showToast === 'function') showToast('Graphics paused (context lost)');
+      });
+      canvas.addEventListener('webglcontextrestored', () => {
+        if (typeof PostFX !== 'undefined') PostFX.resize(window.innerWidth, window.innerHeight);
+        if (!rafId) {
+          lastTime = performance.now();
+          rafId = requestAnimationFrame(loop);
+        }
+      });
+
+      // Precompile all shaders up front so the first camera turn never freezes
+      if (renderer && renderer.compile) {
+        try { renderer.compile(scene, camera); } catch (_) {}
+      }
       document.getElementById('loadingOverlay').style.display = 'none';
       if (rafId) cancelAnimationFrame(rafId);
       lastTime = performance.now();

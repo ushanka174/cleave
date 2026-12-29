@@ -159,7 +159,7 @@
       let diff = player.targetYaw - player.yaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      player.yaw += diff * Math.min(1, 14 * dt);
+      player.yaw += diff * Math.min(1, (player.shiftLock ? 24 : 14) * dt);
       const tb = THREE.MathUtils.clamp(-diff * 0.28, -0.22, 0.22) * Math.min(1, Math.hypot(player.vel.x, player.vel.z) / 10);
       player.turnBank += (tb - player.turnBank) * Math.min(1, 10 * dt);
 

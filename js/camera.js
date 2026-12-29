@@ -34,6 +34,14 @@
     }
 
     function updateCamera(dt) {
+      if (window.inStartMenu) {
+        window.__menuOrbitAngle = (window.__menuOrbitAngle || 0.4) + dt * 0.13;
+        const a = window.__menuOrbitAngle;
+        const r = 68;
+        camera.position.set(Math.cos(a) * r, 24 + Math.sin(a * 0.7) * 4, Math.sin(a) * r);
+        camera.lookAt(0, 6, 12);
+        return;
+      }
       // 1. Deadzone tracking anchor (ignores micro-jitter & small hops while staying locked on runs)
       const headX = player.pos.x;
       const headY = player.pos.y + 3.6;
