@@ -355,3 +355,18 @@ body.menu-open #touchControls {
 #touchControls.touch-op-45 { opacity: 0.45; }
 /* Locked weapon milestone button */
 .hud-btn.skin-locked { opacity: 0.48; }
+
+/* Bulletproof multitouch isolation on Android/iOS */
+#touchControls button,
+#joyBase,
+#shiftLockBtn,
+#voiceBtn,
+#attackBtn {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+#gameCanvas {
+  touch-action: none;
+}

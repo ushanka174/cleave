@@ -738,7 +738,14 @@
       // Left-click attacks; drag (right-click or >6px left drag) orbits camera (pointerId-isolated for multi-touch)
       let downX = 0, downY = 0, moved = false, btn = 0, activePointerId = null;
       const shiftLockBtn = document.getElementById('shiftLockBtn');
-      if (shiftLockBtn) shiftLockBtn.addEventListener('click', () => { AudioFX.unlock(); toggleShiftLock(); });
+      if (shiftLockBtn) {
+        shiftLockBtn.addEventListener('pointerdown', e => {
+          e.preventDefault();
+          e.stopPropagation();
+          AudioFX.unlock();
+          toggleShiftLock();
+        });
+      }
       document.addEventListener('pointerlockerror', () => {
         // Keep Shift Lock active with drag/touch fallback if pointer lock is blocked
       });
@@ -753,21 +760,24 @@
       });
       canvas.addEventListener('pointerdown', e => {
         AudioFX.unlock();
-        if (player.shiftLock && document.pointerLockElement === canvas && e.button === 0) {
+        const isTouch = e.pointerType === 'touch';
+        if (!isTouch && player.shiftLock && document.pointerLockElement === canvas && e.button === 0) {
           triggerPlayerAttack();
           return;
         }
-        if (player.shiftLock && canvas.requestPointerLock && document.pointerLockElement !== canvas) {
+        if (!isTouch && player.shiftLock && canvas.requestPointerLock && document.pointerLockElement !== canvas) {
           try {
             const p = canvas.requestPointerLock();
             if (p && typeof p.catch === 'function') p.catch(() => {});
           } catch (_) {}
         }
+        // Ignore pointers already owned by the joystick or touch buttons
+        if (e.target !== canvas) return;
         if (activePointerId !== null) return;
         activePointerId = e.pointerId;
         downX = e.clientX; downY = e.clientY; moved = false; btn = e.button;
         camState.dragging = true; camState.lastX = e.clientX; camState.lastY = e.clientY;
-        canvas.setPointerCapture(e.pointerId);
+        try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
       });
       canvas.addEventListener('pointermove', e => {
         if (!camState.dragging || e.pointerId !== activePointerId) return;
@@ -780,7 +790,7 @@
       });
       const endDrag = (e) => {
         if (e.pointerId !== activePointerId) return;
-        if (camState.dragging && !moved && btn === 0) triggerPlayerAttack();
+        if (e.pointerType !== 'touch' && camState.dragging && !moved && btn === 0) triggerPlayerAttack();
         camState.dragging = false;
         activePointerId = null;
       };
@@ -902,12 +912,26 @@
         }
       });
 
-      const jb = document.getElementById('tJump');
-      jb.addEventListener('pointerdown', e => { e.preventDefault(); AudioFX.unlock(); player.jumpBuffer = 0.14; jb.classList.add('pressed'); });
-      ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => jb.addEventListener(ev, () => jb.classList.remove('pressed')));
-      const sb = document.getElementById('tSlash');
-      sb.addEventListener('pointerdown', e => { e.preventDefault(); triggerPlayerAttack(); sb.classList.add('pressed'); });
-      ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => sb.addEventListener(ev, () => sb.classList.remove('pressed')));
+      const bindTouchAction = (el, onPress) => {
+        if (!el) return;
+        const held = new Set();
+        el.addEventListener('pointerdown', e => {
+          e.preventDefault();
+          e.stopPropagation();
+          held.add(e.pointerId);
+          el.classList.add('pressed');
+          onPress();
+        });
+        const release = (e) => {
+          e.stopPropagation();
+          if (e && e.pointerId !== undefined) held.delete(e.pointerId);
+          else held.clear();
+          if (held.size === 0) el.classList.remove('pressed');
+        };
+        ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => el.addEventListener(ev, release));
+      };
+      bindTouchAction(document.getElementById('tJump'), () => { AudioFX.unlock(); player.jumpBuffer = 0.14; });
+      bindTouchAction(document.getElementById('tSlash'), () => { triggerPlayerAttack(); });
       const rb = document.getElementById('tRun');
       if (rb) rb.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); AudioFX.unlock(); toggleSprint(); });
       const runHudBtn = document.getElementById('runBtn');
@@ -1315,8 +1339,7 @@
       // Touch Parry button
       const tParryBtn = document.getElementById('tParry');
       if (tParryBtn) {
-        tParryBtn.addEventListener('touchstart', (e) => { e.preventDefault(); triggerParry(); }, { passive: false });
-        tParryBtn.addEventListener('click', (e) => { e.preventDefault(); triggerParry(); });
+        bindTouchAction(tParryBtn, () => { triggerParry(); });
       }
 
       // Private Room Code & Invite Link controls
