@@ -200,6 +200,15 @@
   background: linear-gradient(90deg, rgba(14, 17, 22, 0.78) 0%, rgba(14, 17, 22, 0.34) 36%, rgba(14, 17, 22, 0.0) 64%);
   transition: opacity 220ms ease, visibility 220ms ease;
 }
+#loadingOverlay {
+  transition: opacity 320ms ease, visibility 320ms ease;
+}
+#loadingOverlay.ready {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+#startMenu.loading-hidden,
 #startMenu.dismissed {
   opacity: 0;
   visibility: hidden;

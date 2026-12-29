@@ -17,10 +17,18 @@
 <body class="menu-open">
   <canvas id="gameCanvas"></canvas>
 
-  <!-- Loading Overlay -->
-  <div id="loadingOverlay" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#181c22] text-white">
-    <div class="w-10 h-10 rounded-md border-4 border-[#f5cd30] border-t-transparent animate-spin mb-3"></div>
-    <p class="text-xs font-bold uppercase tracking-widest text-[#98a2b3]">Loading Cleave Arena</p>
+  <!-- Loading Overlay (waits for arena, shaders & warm-up frames before showing Start Menu) -->
+  <div id="loadingOverlay" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#14181f] text-white px-6">
+    <div class="w-full max-w-xs flex flex-col items-start">
+      <div class="flex items-center justify-between w-full mb-3">
+        <span class="text-2xl font-extrabold tracking-[0.14em] text-white">CLEAVE</span>
+        <span id="loadingPct" class="text-xs font-bold tabular-nums text-[#f5cd30]">0%</span>
+      </div>
+      <div class="w-full h-1.5 bg-[#232934] rounded-sm overflow-hidden">
+        <div id="loadingBar" class="h-full bg-[#f5cd30] transition-[width] duration-200 ease-out" style="width: 0%"></div>
+      </div>
+      <p id="loadingStatus" class="mt-2.5 text-[11px] font-semibold tracking-wider uppercase text-[#98a2b3]">Starting engine...</p>
+    </div>
   </div>
 
   <!-- Shift Lock Center Crosshair (high-contrast white + crisp 1px dark outline) -->
@@ -34,7 +42,7 @@
   </div>
 
   <!-- Start Menu Overlay (anti-slop: unboxed left-aligned layout over live 3D arena) -->
-  <div id="startMenu" class="fixed inset-0 z-40 flex flex-col justify-between p-7 sm:p-14 pointer-events-none">
+  <div id="startMenu" class="loading-hidden fixed inset-0 z-40 flex flex-col justify-between p-7 sm:p-14 pointer-events-none">
     <div class="max-w-xs my-auto pointer-events-auto">
       <div class="start-status-row">
         <span id="startNetDot" class="w-2 h-2 rounded-full bg-[#64748b] shrink-0"></span>

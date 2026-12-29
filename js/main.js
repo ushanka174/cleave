@@ -548,14 +548,18 @@
       if (typeof NetClient !== 'undefined') NetClient.update(dt);
       // Keep the directional shadow camera locked around the player so shadows stay crisp everywhere on SFOTH
       if (sunRef) {
-        const snap = 156 / 2048;
-        const sx = Math.round(player.pos.x / snap) * snap;
-        const sy = Math.round(player.pos.y / snap) * snap;
-        const sz = Math.round(player.pos.z / snap) * snap;
-        if (sunRef.target.position.x !== sx || sunRef.target.position.y !== sy || sunRef.target.position.z !== sz) {
-          sunRef.target.position.set(sx, sy, sz);
-          sunRef.position.set(sx + SUN_OFFSET.x, sy + SUN_OFFSET.y, sz + SUN_OFFSET.z);
-          sunRef.target.updateMatrixWorld();
+        const mapSz = (sunRef.shadow && sunRef.shadow.mapSize && sunRef.shadow.mapSize.x) ? sunRef.shadow.mapSize.x : 1024;
+        const snap = 156 / mapSz;
+        const shouldUpdateShadow = gfxQuality === 'high' || ((_shadowFrame + 1) % (gfxQuality === 'fast' ? 3 : 2) === 0);
+        if (shouldUpdateShadow) {
+          const sx = Math.round(player.pos.x / snap) * snap;
+          const sy = Math.round(player.pos.y / snap) * snap;
+          const sz = Math.round(player.pos.z / snap) * snap;
+          if (sunRef.target.position.x !== sx || sunRef.target.position.y !== sy || sunRef.target.position.z !== sz) {
+            sunRef.target.position.set(sx, sy, sz);
+            sunRef.position.set(sx + SUN_OFFSET.x, sy + SUN_OFFSET.y, sz + SUN_OFFSET.z);
+            sunRef.target.updateMatrixWorld();
+          }
         }
       }
       updateCamera(dt);
@@ -1212,7 +1216,21 @@
     }
 
 
-    function init() {
+    function _setLoading(pct, text) {
+      const bar = document.getElementById('loadingBar');
+      const pctEl = document.getElementById('loadingPct');
+      const stEl = document.getElementById('loadingStatus');
+      const v = Math.max(0, Math.min(100, Math.round(pct)));
+      if (bar) bar.style.width = v + '%';
+      if (pctEl) pctEl.textContent = v + '%';
+      if (stEl && text) stEl.textContent = text;
+    }
+
+    function _yieldFrame() {
+      return new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
+    }
+
+    async function init() {
       const canvas = document.getElementById('gameCanvas');
       const _isCoarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
       renderer = new THREE.WebGLRenderer({ canvas, antialias: !_isCoarse, powerPreference: 'high-performance' });
@@ -1241,12 +1259,22 @@
         camera.updateProjectionMatrix();
       }
 
+      _setLoading(12, 'Building character & weapons...');
+      await _yieldFrame();
       initR6Assets();
       initSwordAsset();
+
+      _setLoading(30, 'Constructing arena geometry...');
+      await _yieldFrame();
       buildSFOTHMap();
+
+      _setLoading(52, 'Preparing renderer & quality...');
+      await _yieldFrame();
       if (typeof PostFX !== 'undefined') PostFX.init(renderer, window.innerWidth, window.innerHeight);
       applyGraphicsQuality(_isCoarse ? 'fast' : 'high', true);
 
+      _setLoading(66, 'Assembling player rig...');
+      await _yieldFrame();
       playerRig = createR6RigInstance(LOOKS[lookIdx]);
       scene.add(playerRig.root);
       applyCustomSkin(currentSkin, false);
@@ -1328,13 +1356,48 @@
       });
 
       // Precompile all shaders up front so the first camera turn never freezes
+      _setLoading(80, 'Compiling WebGL shaders...');
+      await _yieldFrame();
       if (renderer && renderer.compile) {
         try { renderer.compile(scene, camera); } catch (_) {}
       }
-      document.getElementById('loadingOverlay').style.display = 'none';
+
+      // Warm up initial frames under the loading screen so textures upload & pipelines settle
+      _setLoading(92, 'Warming up arena frames...');
+      await _yieldFrame();
+      try {
+        updateCamera(0.016);
+        if (typeof updateSceneCulling === 'function') updateSceneCulling();
+        renderer.shadowMap.needsUpdate = true;
+        if (typeof PostFX !== 'undefined' && PostFX.ready && PostFX.enabled) {
+          PostFX.render(scene, camera);
+        } else {
+          renderer.render(scene, camera);
+        }
+        await _yieldFrame();
+        if (typeof updatePlanarReflections === 'function') updatePlanarReflections();
+        if (typeof PostFX !== 'undefined' && PostFX.ready && PostFX.enabled) {
+          PostFX.render(scene, camera);
+        } else {
+          renderer.render(scene, camera);
+        }
+      } catch (_) {}
+
+      _setLoading(100, 'Ready');
+      await new Promise(r => setTimeout(r, 180));
+
+      // Start render loop beneath the curtain, then fade out loading screen & reveal Start Menu
       if (rafId) cancelAnimationFrame(rafId);
       lastTime = performance.now();
       rafId = requestAnimationFrame(loop);
+
+      const loadEl = document.getElementById('loadingOverlay');
+      if (loadEl) {
+        loadEl.classList.add('ready');
+        setTimeout(() => { loadEl.style.display = 'none'; }, 360);
+      }
+      const smEl = document.getElementById('startMenu');
+      if (smEl) smEl.classList.remove('loading-hidden');
     }
 
     window.addEventListener('load', init);

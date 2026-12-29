@@ -96,8 +96,8 @@
       sun.shadow.camera.near = 10; sun.shadow.camera.far = 290;
       const sc = 78;
       sun.shadow.camera.left = -sc; sun.shadow.camera.right = sc; sun.shadow.camera.top = sc; sun.shadow.camera.bottom = -sc;
-      sun.shadow.bias = -0.00025;
-      sun.shadow.normalBias = 0.04;
+      sun.shadow.bias = -0.00045;
+      sun.shadow.normalBias = _initCoarse ? 0.14 : 0.06;
       scene.add(sun);
       scene.add(sun.target);
       sunRef = sun;
@@ -1376,6 +1376,8 @@
       }
       if (sunRef && sunRef.shadow) {
         const targetSize = _gfxQuality === 'high' ? 2048 : 1024;
+        sunRef.shadow.bias = -0.00045;
+        sunRef.shadow.normalBias = _gfxQuality === 'high' ? 0.06 : 0.14;
         if (sunRef.shadow.mapSize.x !== targetSize || sunRef.shadow.mapSize.y !== targetSize) {
           sunRef.shadow.mapSize.set(targetSize, targetSize);
           if (sunRef.shadow.map) {

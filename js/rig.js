@@ -104,7 +104,7 @@
       });
       const m = new THREE.Mesh(geo, mat);
       m.castShadow = !opts.noShadow;
-      m.receiveShadow = true;
+      m.receiveShadow = false;
       return m;
     }
 
@@ -625,7 +625,7 @@
             });
             const hornMesh = new THREE.Mesh(hornGeo, mat);
             hornMesh.castShadow = true;
-            hornMesh.receiveShadow = true;
+            hornMesh.receiveShadow = false;
             // Sculpted gold root collar ring
             const collar = _accMesh(new THREE.TorusGeometry(0.16, 0.032, 16, 32), 0xf5cd30, { roughness: 0.24, metalness: 0.85 });
             collar.position.set(side * 0.38, 0.96, 0.05);
@@ -1689,7 +1689,7 @@
         const geo = sharedR6Parts[name].clone();
         geo.translate(-pivot[0], -pivot[1], -pivot[2]);
         const m = new THREE.Mesh(geo, mat);
-        m.castShadow = true; m.receiveShadow = true;
+        m.castShadow = true; m.receiveShadow = false;
         g.add(m);
         return g;
       }
@@ -1709,7 +1709,7 @@
       // Separate 3D face decal mesh mounted cleanly in front of the blank R6 head
       const faceMesh = new THREE.Mesh(sharedFaceGeo, faceMat);
       faceMesh.castShadow = false;
-      faceMesh.receiveShadow = true;
+      faceMesh.receiveShadow = false;
       faceMesh.renderOrder = 1;
       head.add(faceMesh);
 
