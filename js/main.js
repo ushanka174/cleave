@@ -318,6 +318,10 @@
     }
 
     function respawnPlayer(wasKO = false, fromServer = false, spawn = null) {
+      if (wasKO && typeof spawnDeathRagdoll === 'function') {
+        spawnDeathRagdoll(player.pos, player.yaw, currentSkin, null, player.vel);
+      }
+      if (playerRig && playerRig.root) playerRig.root.visible = true;
       if (!fromServer && typeof NetClient !== 'undefined' && NetClient.connected) {
         NetClient.sendRespawn();
         return;
@@ -457,6 +461,7 @@
         accum -= FIXED_DT;
       }
       updateSFOTHMechanisms(dt);
+      if (typeof updateRagdolls === 'function') updateRagdolls(dt);
       if (typeof NetClient !== 'undefined') NetClient.update(dt);
       // Keep the directional shadow camera locked around the player so shadows stay crisp everywhere on SFOTH
       if (sunRef) {
