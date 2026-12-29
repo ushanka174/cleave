@@ -495,8 +495,12 @@
       if (typeof NetClient !== 'undefined') NetClient.update(dt);
       // Keep the directional shadow camera locked around the player so shadows stay crisp everywhere on SFOTH
       if (sunRef) {
-        sunRef.target.position.set(player.pos.x, player.pos.y, player.pos.z);
-        sunRef.position.set(player.pos.x + SUN_OFFSET.x, player.pos.y + SUN_OFFSET.y, player.pos.z + SUN_OFFSET.z);
+        const snap = 156 / 2048;
+        const sx = Math.round(player.pos.x / snap) * snap;
+        const sy = Math.round(player.pos.y / snap) * snap;
+        const sz = Math.round(player.pos.z / snap) * snap;
+        sunRef.target.position.set(sx, sy, sz);
+        sunRef.position.set(sx + SUN_OFFSET.x, sy + SUN_OFFSET.y, sz + SUN_OFFSET.z);
         sunRef.target.updateMatrixWorld();
       }
       updateCamera(dt);
@@ -545,7 +549,13 @@
         }
       }
 
-      renderer.render(scene, camera);
+      if (typeof updatePlanarReflections === 'function') updatePlanarReflections();
+      if (typeof PostFX !== 'undefined' && PostFX.ready) {
+        PostFX.updatePerfScaler(dt, now);
+        PostFX.render(scene, camera);
+      } else {
+        renderer.render(scene, camera);
+      }
     }
 
 
@@ -565,6 +575,7 @@
         camera.aspect = aspect;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h);
+        if (typeof PostFX !== 'undefined' && PostFX.ready) PostFX.resize(w, h);
       }
       window.addEventListener('resize', updateCameraProjection);
       window.addEventListener('orientationchange', () => {
@@ -1134,7 +1145,7 @@
     function init() {
       const canvas = document.getElementById('gameCanvas');
       renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1162,6 +1173,7 @@
       initR6Assets();
       initSwordAsset();
       buildSFOTHMap();
+      if (typeof PostFX !== 'undefined') PostFX.init(renderer, window.innerWidth, window.innerHeight);
 
       playerRig = createR6RigInstance(LOOKS[lookIdx]);
       scene.add(playerRig.root);
