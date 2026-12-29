@@ -1,5 +1,5 @@
-// Rigged R6 GLB & Linked Sword OBJ loaders, rig instance builder, facial expressions & revamped procedural animation
-    // ---------------- Parse Embedded R6 GLB Once ----------------
+// Procedural R6 character rig, sculpted sword, hats/back accessories, facial expressions & animations
+    // ---------------- Shared Procedural R6 Geometry ----------------
     let sharedR6Parts = null;
     let sharedFaceGeo = null;
 
@@ -2084,17 +2084,47 @@
         }
       }
 
+      // Dynamic camera-driven head & spine look-at (local player only; head leads, spine follows)
+      let lookSpineYaw = 0, lookSpinePitch = 0, lookHeadYaw = 0, lookHeadPitch = 0;
+      if (ent === player && typeof camState !== 'undefined' && !ent.frozen && !ent.climbing && ent.emote !== 'flip') {
+        const lookYaw = camState.yaw + Math.PI;
+        let diffYaw = Math.atan2(Math.sin(lookYaw - (ent.yaw || 0)), Math.cos(lookYaw - (ent.yaw || 0)));
+        const absDiff = Math.abs(diffYaw);
+        // Fade smoothly back to neutral when orbiting in front of the character so the neck never snaps backward
+        const frontFade = absDiff <= 1.65 ? 1 : Math.max(0, 1 - (absDiff - 1.65) / 0.95);
+        const attackWeight = ent.attackType ? 0.35 : 1.0;
+        const emoteWeight = ent.emote ? 0.35 : 1.0;
+        const w = frontFade * attackWeight * emoteWeight;
+
+        const clampedYaw = THREE.MathUtils.clamp(diffYaw, -1.25, 1.25);
+        const clampedPitch = THREE.MathUtils.clamp((camState.pitch || 0) - 0.14, -0.85, 0.85);
+
+        // Spine takes ~35% of yaw and ~28% of pitch; head takes the remaining ~65% / ~72%
+        lookSpineYaw   = THREE.MathUtils.clamp(clampedYaw * 0.35 * w, -0.44, 0.44);
+        lookSpinePitch = THREE.MathUtils.clamp(clampedPitch * 0.28 * w, -0.26, 0.26);
+        lookHeadYaw    = THREE.MathUtils.clamp(clampedYaw * 0.65 * w, -0.78, 0.78);
+        lookHeadPitch  = THREE.MathUtils.clamp(clampedPitch * 0.72 * w, -0.62, 0.62);
+
+        tRY += lookSpineYaw;
+        tRX += lookSpinePitch;
+        tRZ -= lookSpineYaw * 0.08;
+        hRY += lookHeadYaw;
+        hRX += lookHeadPitch;
+        hRZ -= lookHeadYaw * 0.09;
+      }
+
       // Frame-rate-independent exponential smoothing (consistent at 30/60/120/240 Hz)
       ent.squash += (1 - ent.squash) * (1 - Math.exp(-13 * dt));
       ent.landDip += (0 - ent.landDip) * (1 - Math.exp(-11 * dt));
 
       const la = 1 - Math.exp(-(ent.attackType ? 34 : 18) * dt);
+      const spineLa = 1 - Math.exp(-(ent.attackType ? 28 : 10) * dt);
       rig.bodyPivot.rotation.x = ent.emote === 'flip' ? flipX : THREE.MathUtils.lerp(rig.bodyPivot.rotation.x, 0, la);
       rig.torso.position.y = THREE.MathUtils.lerp(rig.torso.position.y, tY, la);
       rig.torso.position.x = hitShakeX;
-      rig.torso.rotation.x = THREE.MathUtils.lerp(rig.torso.rotation.x, tRX, la);
-      rig.torso.rotation.y = THREE.MathUtils.lerp(rig.torso.rotation.y, tRY, la);
-      rig.torso.rotation.z = THREE.MathUtils.lerp(rig.torso.rotation.z, tRZ, la);
+      rig.torso.rotation.x = THREE.MathUtils.lerp(rig.torso.rotation.x, tRX, spineLa);
+      rig.torso.rotation.y = THREE.MathUtils.lerp(rig.torso.rotation.y, tRY, spineLa);
+      rig.torso.rotation.z = THREE.MathUtils.lerp(rig.torso.rotation.z, tRZ, spineLa);
       rig.head.rotation.set(
         THREE.MathUtils.lerp(rig.head.rotation.x, hRX, la),
         THREE.MathUtils.lerp(rig.head.rotation.y, hRY, la),
