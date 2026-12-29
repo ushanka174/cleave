@@ -9,7 +9,7 @@ const crypto = require('crypto');
 
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, '..', 'data'));
 const DB_FILE = path.join(DATA_DIR, 'sfoth-data.json');
-const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+const SESSION_TTL_MS = 365 * 24 * 60 * 60 * 1000; // 365 days (sliding renewal on use)
 
 const SUPABASE_URL = String(process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
 const SUPABASE_KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
@@ -414,11 +414,19 @@ class Store {
     if (!token || typeof token !== 'string') return null;
     const sess = this.data.sessions[token];
     if (!sess) return null;
-    if (sess.expiresAt < Date.now()) {
+    const now = Date.now();
+    if (sess.expiresAt < now) {
       delete this.data.sessions[token];
       this._deleteSession(token);
       this.scheduleSave();
       return null;
+    }
+    // Sliding renewal: if less than 330 days remain, refresh expiry so active users stay signed in
+    const renewThreshold = 330 * 24 * 60 * 60 * 1000;
+    if (sess.expiresAt - now < renewThreshold) {
+      sess.expiresAt = now + SESSION_TTL_MS;
+      this._syncSession(token, sess.userId, sess.expiresAt);
+      this.scheduleSave();
     }
     return this.data.users[sess.userId] || null;
   }

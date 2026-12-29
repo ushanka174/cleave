@@ -28,8 +28,27 @@ const NetClient = {
     this.token = tok || null;
     try {
       if (tok) localStorage.setItem('sfoth_auth_token', tok);
-      else localStorage.removeItem('sfoth_auth_token');
+      else {
+        localStorage.removeItem('sfoth_auth_token');
+        localStorage.removeItem('sfoth_auth_user');
+      }
     } catch (_) {}
+  },
+
+  saveCachedUser(user) {
+    try {
+      if (user) localStorage.setItem('sfoth_auth_user', JSON.stringify(user));
+      else localStorage.removeItem('sfoth_auth_user');
+    } catch (_) {}
+  },
+
+  loadCachedUser() {
+    try {
+      const raw = localStorage.getItem('sfoth_auth_user');
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) {
+      return null;
+    }
   },
 
   resolveServerUrl() {
@@ -95,7 +114,11 @@ const NetClient = {
     const res = await fetch(base + path, Object.assign({}, options, { headers }));
     let data = {};
     try { data = await res.json(); } catch (_) {}
-    if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+    if (!res.ok) {
+      const err = new Error(data.error || `Request failed (${res.status})`);
+      err.status = res.status;
+      throw err;
+    }
     return data;
   },
 
@@ -106,6 +129,7 @@ const NetClient = {
     });
     this.saveToken(data.token);
     this.user = data.user;
+    this.saveCachedUser(data.user);
     if (data.user && data.user.skin) applyCustomSkin(data.user.skin, false);
     if (data.user && data.user.prefs && typeof applySavedPrefs === 'function') applySavedPrefs(data.user.prefs);
     if (this.connected) this.send({ t: 'hello', token: this.token });
@@ -122,6 +146,7 @@ const NetClient = {
     });
     this.saveToken(data.token);
     this.user = data.user;
+    this.saveCachedUser(data.user);
     if (data.user && data.user.skin) applyCustomSkin(data.user.skin, false);
     if (data.user && data.user.prefs && typeof applySavedPrefs === 'function') applySavedPrefs(data.user.prefs);
     if (this.connected) this.send({ t: 'hello', token: this.token });
@@ -135,6 +160,7 @@ const NetClient = {
     try { if (this.token) await this.apiFetch('/api/logout', { method: 'POST' }); } catch (_) {}
     this.saveToken(null);
     this.user = null;
+    this.saveCachedUser(null);
     player.flying = false; player.godMode = false; player.invisible = false; player.frozen = false;
     player.walkSpeed = 16; player.flySpeed = 56; player.jumpPower = 50;
     if (typeof updateAdminUI === 'function') updateAdminUI();
@@ -165,18 +191,36 @@ const NetClient = {
 
   async restoreSession() {
     this.loadToken();
-    if (!this.token || !this.getApiBase()) return;
+    if (!this.token) return;
+    // Immediately hydrate cached account info so you stay visibly signed in while server wakes up
+    if (!this.user) {
+      const cached = this.loadCachedUser();
+      if (cached && cached.username) {
+        this.user = cached;
+        if (cached.skin) applyCustomSkin(cached.skin, false);
+        if (cached.prefs && typeof applySavedPrefs === 'function') applySavedPrefs(cached.prefs);
+        updateAccountUI();
+        updateScoreHud();
+      }
+    }
+    if (!this.getApiBase()) return;
     try {
       const data = await this.apiFetch('/api/me', { method: 'GET' });
       this.user = data.user;
+      this.saveCachedUser(data.user);
       if (data.user && data.user.skin) applyCustomSkin(data.user.skin, false);
-    if (data.user && data.user.prefs && typeof applySavedPrefs === 'function') applySavedPrefs(data.user.prefs);
+      if (data.user && data.user.prefs && typeof applySavedPrefs === 'function') applySavedPrefs(data.user.prefs);
       updateAccountUI();
       updateScoreHud();
-    } catch (_) {
-      this.saveToken(null);
-      this.user = null;
-      updateAccountUI();
+    } catch (err) {
+      // ONLY log out if the server explicitly rejected the token (401/403).
+      // Keep the saved session during network blips, timeouts, or Render cold starts.
+      if (err && (err.status === 401 || err.status === 403)) {
+        this.saveToken(null);
+        this.user = null;
+        this.saveCachedUser(null);
+        updateAccountUI();
+      }
     }
   },
 
