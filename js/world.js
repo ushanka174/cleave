@@ -2,7 +2,7 @@
     // ---------------- Scene, SFOTH Map & Entities ----------------
     let scene, camera, renderer;
     let platforms = [];
-    let voidY = -267.6;
+    let voidY = -260;
     const ladders = [];
     const wobblyPlates = [];
     const disappearingTiles = [];
@@ -10,7 +10,6 @@
     const SUN_OFFSET = new THREE.Vector3(58, 96, 44);
     let particles = [];
     let slashArcs = [];
-    let bots = [];
     let playerRig = null;
 
     const LOOKS = [
@@ -22,12 +21,6 @@
       { name: 'Frost',   swatch: '#38bdf8', head: 0xe2e8f0, torso: 0x0284c7, leftArm: 0xe2e8f0, rightArm: 0xe2e8f0, leftLeg: 0x1e3a8a, rightLeg: 0x1e3a8a }
     ];
     let lookIdx = 0;
-
-    const BOT_PRESETS = [
-      { name: 'Brick', head: 0xfcd5b5, torso: 0xc52315, leftArm: 0xfcd5b5, rightArm: 0xfcd5b5, leftLeg: 0x1e293b, rightLeg: 0x1e293b, spawn: [18, 0.0, 16] },
-      { name: 'Knight', head: 0xd1d5db, torso: 0x1f2937, leftArm: 0xd1d5db, rightArm: 0xd1d5db, leftLeg: 0x374151, rightLeg: 0x374151, spawn: [-18, 0.0, 18] },
-      { name: 'Builder', head: 0xf5cd30, torso: 0xea580c, leftArm: 0xf5cd30, rightArm: 0xf5cd30, leftLeg: 0x334155, rightLeg: 0x334155, spawn: [0, 0.0, 22] }
-    ];
 
     const ARENA_SPAWN = new THREE.Vector3(0, 0.0, -18);
     const player = {
