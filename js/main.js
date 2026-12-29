@@ -445,6 +445,33 @@
       showToast(player.sprinting ? 'Run ON' : 'Run OFF');
     }
 
+    function updateShiftLockUI() {
+      const on = Boolean(player.shiftLock);
+      const btn = document.getElementById('shiftLockBtn');
+      const ret = document.getElementById('shiftLockReticle');
+      if (btn) btn.classList.toggle('active', on);
+      if (ret) ret.classList.toggle('hidden', !on);
+    }
+
+    function toggleShiftLock(forceState) {
+      const next = typeof forceState === 'boolean' ? forceState : !player.shiftLock;
+      if (player.shiftLock === next) return;
+      player.shiftLock = next;
+      updateShiftLockUI();
+      const cv = document.getElementById('gameCanvas');
+      if (next) {
+        if (cv && cv.requestPointerLock) {
+          try { cv.requestPointerLock(); } catch (_) {}
+        }
+        showToast('Shift Lock ON (V / Alt)');
+      } else {
+        if (document.pointerLockElement === cv && document.exitPointerLock) {
+          try { document.exitPointerLock(); } catch (_) {}
+        }
+        showToast('Shift Lock OFF');
+      }
+    }
+
 
     // Fixed-timestep physics accumulator so WalkSpeed=16 stays mathematically identical at every FPS & look direction
     const FIXED_DT = 1 / 120;
@@ -550,6 +577,7 @@
         if (e.code === 'Space') player.jumpBuffer = 0.14;
         else if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !player.flying) toggleSprint();
         else if (e.code === 'KeyQ') toggleSwordEquip();
+        else if (e.code === 'KeyV' || e.code === 'AltLeft') { e.preventDefault(); toggleShiftLock(); }
         else if (e.code === 'KeyF') triggerPlayerAttack();
         else if (e.code === 'KeyR') respawnPlayer(false);
         else if (e.code === 'Digit1') triggerEmote('wave');
@@ -588,8 +616,33 @@
 
       // Left-click attacks; drag (right-click or >6px left drag) orbits camera (pointerId-isolated for multi-touch)
       let downX = 0, downY = 0, moved = false, btn = 0, activePointerId = null;
+      const shiftLockBtn = document.getElementById('shiftLockBtn');
+      if (shiftLockBtn) shiftLockBtn.addEventListener('click', () => { AudioFX.unlock(); toggleShiftLock(); });
+      document.addEventListener('pointerlockchange', () => {
+        const cv = document.getElementById('gameCanvas');
+        if (document.pointerLockElement !== cv && player.shiftLock) {
+          player.shiftLock = false;
+          updateShiftLockUI();
+        }
+      });
+      document.addEventListener('mousemove', e => {
+        const cv = document.getElementById('gameCanvas');
+        if (document.pointerLockElement !== cv || !player.shiftLock) return;
+        const dx = e.movementX || 0;
+        const dy = e.movementY || 0;
+        camState.yaw -= dx * 0.0042;
+        const minPitch = player.flying ? -1.25 : 0.08;
+        camState.pitch = THREE.MathUtils.clamp(camState.pitch + dy * 0.0038, minPitch, 1.34);
+      });
       canvas.addEventListener('pointerdown', e => {
         AudioFX.unlock();
+        if (player.shiftLock && document.pointerLockElement === canvas && e.button === 0) {
+          triggerPlayerAttack();
+          return;
+        }
+        if (player.shiftLock && canvas.requestPointerLock && document.pointerLockElement !== canvas) {
+          try { canvas.requestPointerLock(); } catch (_) {}
+        }
         if (activePointerId !== null) return;
         activePointerId = e.pointerId;
         downX = e.clientX; downY = e.clientY; moved = false; btn = e.button;
