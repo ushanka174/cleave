@@ -1,0 +1,38 @@
+{
+  "fast": {
+    "label": "Fast",
+    "dprCap": 1.5,
+    "shadowSize": 1024,
+    "shadowStride": 3,
+    "shadowSoft": false,
+    "shadowBias": -0.00045,
+    "shadowNormalBias": 0.14,
+    "reflections": false,
+    "reflectionStride": 0,
+    "postFx": false
+  },
+  "balanced": {
+    "label": "Balanced",
+    "dprCap": 2.0,
+    "shadowSize": 1024,
+    "shadowStride": 2,
+    "shadowSoft": false,
+    "shadowBias": -0.00045,
+    "shadowNormalBias": 0.14,
+    "reflections": true,
+    "reflectionStride": 4,
+    "postFx": false
+  },
+  "high": {
+    "label": "High",
+    "dprCap": 0,
+    "shadowSize": 2048,
+    "shadowStride": 1,
+    "shadowSoft": true,
+    "shadowBias": -0.00045,
+    "shadowNormalBias": 0.06,
+    "reflections": true,
+    "reflectionStride": 3,
+    "postFx": true
+  }
+}

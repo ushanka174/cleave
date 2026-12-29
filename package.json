@@ -1,0 +1,17 @@
+{
+  "name": "cleave",
+  "version": "1.0.0",
+  "description": "Cleave (R6) 3D sword fighting arena with WebSocket multiplayer server",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js",
+    "dev": "node server/server.js",
+    "build": "node --check server/server.js && node --check server/db.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
