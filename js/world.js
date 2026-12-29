@@ -76,6 +76,7 @@
     let planarReflector = null;
     let _reflFrame = 0;
     let _reflCam = null;
+    let _gfxQuality = 'high';
     const occluders = [];
     const _cullFrustum = new THREE.Frustum();
     const _cullProjScreen = new THREE.Matrix4();
@@ -90,7 +91,8 @@
       const sun = new THREE.DirectionalLight(0xffdfb0, 1.24);
       sun.position.copy(SUN_OFFSET);
       sun.castShadow = true;
-      sun.shadow.mapSize.set(2048, 2048);
+      const _initCoarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      sun.shadow.mapSize.set(_initCoarse ? 1024 : 2048, _initCoarse ? 1024 : 2048);
       sun.shadow.camera.near = 10; sun.shadow.camera.far = 290;
       const sc = 78;
       sun.shadow.camera.left = -sc; sun.shadow.camera.right = sc; sun.shadow.camera.top = sc; sun.shadow.camera.bottom = -sc;
@@ -599,6 +601,50 @@
       ].forEach(([x, y, z, w, h, d, col]) => addBox(x, y, z, w, h, d, col, 1, { decorOnly: true }));
 
       // Instantiate meshes & physics platforms from original block list
+      // Golden rule: merge static opaque same-material blocks into single draw calls while keeping platforms[] AABBs intact.
+      const staticMergeBuckets = new Map(); // bucketKey -> { mat, castShadow, receiveShadow, geos: [] }
+      const mergeGeometriesSimple = (geos) => {
+        let totalVerts = 0;
+        let totalIdx = 0;
+        for (let i = 0; i < geos.length; i++) {
+          totalVerts += geos[i].attributes.position.count;
+          totalIdx += geos[i].index ? geos[i].index.count : geos[i].attributes.position.count;
+        }
+        const pos = new Float32Array(totalVerts * 3);
+        const norm = new Float32Array(totalVerts * 3);
+        const uv = new Float32Array(totalVerts * 2);
+        const useUint32 = totalVerts > 65535;
+        const idx = useUint32 ? new Uint32Array(totalIdx) : new Uint16Array(totalIdx);
+        let vOff = 0, iOff = 0;
+        for (let i = 0; i < geos.length; i++) {
+          const g = geos[i];
+          const p = g.attributes.position.array;
+          const n = g.attributes.normal.array;
+          const u = g.attributes.uv.array;
+          pos.set(p, vOff * 3);
+          norm.set(n, vOff * 3);
+          uv.set(u, vOff * 2);
+          if (g.index) {
+            const gi = g.index.array;
+            for (let k = 0; k < gi.length; k++) idx[iOff + k] = gi[k] + vOff;
+            iOff += gi.length;
+          } else {
+            const c = g.attributes.position.count;
+            for (let k = 0; k < c; k++) idx[iOff + k] = vOff + k;
+            iOff += c;
+          }
+          vOff += g.attributes.position.count;
+          g.dispose();
+        }
+        const merged = new THREE.BufferGeometry();
+        merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        merged.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+        merged.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        merged.setIndex(new THREE.BufferAttribute(idx, 1));
+        merged.computeBoundingSphere();
+        return merged;
+      };
+
       blocks.forEach(b => {
         const { cx, cy, cz, w, h, d, hex, alpha, isDeck, isDisappear, isWobbly, decorOnly } = b;
         if (w < 0.05 || h < 0.05 || d < 0.05) return;
@@ -607,22 +653,26 @@
         if (!mat) {
           const isTrans = alpha < 0.95;
           const isGold = hex === PAL.gold;
-          const isPolished = hex === '#d6d3d1' || hex === '#1f1d1b' || hex === PAL.crimson;
-          if (isTrans || isGold || isPolished) {
+          // Golden rule: reserve expensive MeshPhysicalMaterial (clearcoat) for hero glass/gold only
+          if (isTrans || isGold) {
             mat = new THREE.MeshPhysicalMaterial({
               map: getBaseStudTexture(hex),
-              roughness: isTrans ? 0.14 : (isGold ? 0.24 : 0.36),
-              metalness: isGold ? 0.72 : (isTrans ? 0.16 : 0.12),
-              clearcoat: isTrans ? 0.92 : (isGold ? 0.68 : 0.48),
-              clearcoatRoughness: isTrans ? 0.08 : (isGold ? 0.14 : 0.22),
+              roughness: isTrans ? 0.14 : 0.24,
+              metalness: isGold ? 0.72 : 0.16,
+              clearcoat: isTrans ? 0.92 : 0.68,
+              clearcoatRoughness: isTrans ? 0.08 : 0.14,
               reflectivity: isTrans ? 0.9 : 0.7,
               transparent: isTrans,
               opacity: isTrans ? alpha : 1
             });
           } else {
+            const isSmooth = hex === '#d6d3d1' || hex === '#1f1d1b' || hex === PAL.crimson;
             mat = new THREE.MeshStandardMaterial({
-              map: getBaseStudTexture(hex), roughness: 0.58, metalness: 0.06,
-              transparent: false, opacity: 1
+              map: getBaseStudTexture(hex),
+              roughness: isSmooth ? 0.38 : 0.58,
+              metalness: isSmooth ? 0.14 : 0.06,
+              transparent: false,
+              opacity: 1
             });
           }
           matCache.set(key, mat);
@@ -640,19 +690,78 @@
         }
         uv.needsUpdate = true;
 
-        const tileMat = isDisappear ? new THREE.MeshStandardMaterial({
-          map: getBaseStudTexture(hex), roughness: 0.58, metalness: 0.06, transparent: true, opacity: 1
-        }) : null;
-        const blockMats = isDeck ? [mat, mat, tileTopMat, mat, mat, mat] : (tileMat || mat);
-        const mesh = new THREE.Mesh(geo, blockMats);
-        mesh.position.set(cx, cy, cz);
-        mesh.receiveShadow = !decorOnly;
-        mesh.castShadow = (alpha > 0.9 && !decorOnly);
-        if (!isDisappear && !isWobbly) {
-          mesh.matrixAutoUpdate = false;
-          mesh.updateMatrix();
+        const isTiny = Math.max(w, h, d) < 2.2;
+        const castShadow = (alpha > 0.9 && !decorOnly && !isTiny);
+        const receiveShadow = !decorOnly;
+        const canMerge = !isDeck && !isDisappear && !isWobbly && alpha >= 0.95;
+
+        if (canMerge) {
+          geo.translate(cx, cy, cz);
+          const bKey = `${key}|${castShadow ? 1 : 0}|${receiveShadow ? 1 : 0}`;
+          let bucket = staticMergeBuckets.get(bKey);
+          if (!bucket) {
+            bucket = { mat, castShadow, receiveShadow, geos: [] };
+            staticMergeBuckets.set(bKey, bucket);
+          }
+          bucket.geos.push(geo);
+        } else {
+          const tileMat = isDisappear ? new THREE.MeshStandardMaterial({
+            map: getBaseStudTexture(hex), roughness: 0.58, metalness: 0.06, transparent: true, opacity: 1
+          }) : null;
+          const blockMats = isDeck ? [mat, mat, tileTopMat, mat, mat, mat] : (tileMat || mat);
+          const mesh = new THREE.Mesh(geo, blockMats);
+          mesh.position.set(cx, cy, cz);
+          mesh.receiveShadow = receiveShadow;
+          mesh.castShadow = castShadow;
+          if (!isDisappear && !isWobbly) {
+            mesh.matrixAutoUpdate = false;
+            mesh.updateMatrix();
+          }
+          scene.add(mesh);
+
+          if (!decorOnly) {
+            const plat = {
+              x: cx, y: cy, z: cz, w, h, d,
+              minX: cx - w/2, maxX: cx + w/2,
+              minY: cy - h/2, maxY: cy + h/2,
+              minZ: cz - d/2, maxZ: cz + d/2,
+              active: true,
+              isDisappearTile: isDisappear,
+              isWobblyPlate: isWobbly,
+              tiltX: 0,
+              tiltZ: 0
+            };
+            platforms.push(plat);
+            if (alpha > 0.95 && !isDisappear && !isWobbly && (w >= 12 || h >= 12 || d >= 12) && Math.min(w, h, d) >= 2.0) {
+              const pad = 1.05;
+              occluders.push({
+                minX: plat.minX + pad, maxX: plat.maxX - pad,
+                minY: plat.minY + Math.min(0.6, h * 0.15), maxY: plat.maxY - Math.min(0.6, h * 0.15),
+                minZ: plat.minZ + pad, maxZ: plat.maxZ - pad
+              });
+            }
+            if (isDisappear) {
+              const seedPhase = Math.abs(Math.sin(cx * 0.73 + cz * 0.41));
+              disappearingTiles.push({
+                mesh, mat: tileMat, plat,
+                timer: seedPhase * 12.0,
+                seedOffset: seedPhase * 12.0,
+                solidDur: 8.5 + seedPhase * 3.5,
+                warnDur: 1.8,
+                goneDur: 3.0
+              });
+            } else if (isWobbly) {
+              wobblyPlates.push({
+                mesh, plat,
+                baseY: cy,
+                baseMaxY: cy + h / 2,
+                baseMinY: cy - h / 2,
+                tiltX: 0, tiltZ: 0, velX: 0, velZ: 0, dip: 0, velDip: 0
+              });
+            }
+          }
+          return;
         }
-        scene.add(mesh);
 
         if (decorOnly) return;
 
@@ -662,14 +771,14 @@
           minY: cy - h/2, maxY: cy + h/2,
           minZ: cz - d/2, maxZ: cz + d/2,
           active: true,
-          isDisappearTile: isDisappear,
-          isWobblyPlate: isWobbly,
+          isDisappearTile: false,
+          isWobblyPlate: false,
           tiltX: 0,
           tiltZ: 0
         };
         platforms.push(plat);
         // Register large solid opaque structures as conservative software occluders
-        if (alpha > 0.95 && !isDisappear && !isWobbly && (w >= 12 || h >= 12 || d >= 12) && Math.min(w, h, d) >= 2.0) {
+        if (alpha > 0.95 && (w >= 12 || h >= 12 || d >= 12) && Math.min(w, h, d) >= 2.0) {
           const pad = 1.05; // shrink slightly so edges never falsely pop
           occluders.push({
             minX: plat.minX + pad, maxX: plat.maxX - pad,
@@ -677,26 +786,18 @@
             minZ: plat.minZ + pad, maxZ: plat.maxZ - pad
           });
         }
+      });
 
-        if (isDisappear) {
-          const seedPhase = Math.abs(Math.sin(cx * 0.73 + cz * 0.41));
-          disappearingTiles.push({
-            mesh, mat: tileMat, plat,
-            timer: seedPhase * 12.0,
-            seedOffset: seedPhase * 12.0,
-            solidDur: 8.5 + seedPhase * 3.5,
-            warnDur: 1.8,
-            goneDur: 3.0
-          });
-        } else if (isWobbly) {
-          wobblyPlates.push({
-            mesh, plat,
-            baseY: cy,
-            baseMaxY: cy + h / 2,
-            baseMinY: cy - h / 2,
-            tiltX: 0, tiltZ: 0, velX: 0, velZ: 0, dip: 0, velDip: 0
-          });
-        }
+      // Emit batched static geometry meshes (massive draw-call reduction)
+      staticMergeBuckets.forEach(bucket => {
+        if (!bucket.geos.length) return;
+        const mergedGeo = mergeGeometriesSimple(bucket.geos);
+        const mesh = new THREE.Mesh(mergedGeo, bucket.mat);
+        mesh.castShadow = bucket.castShadow;
+        mesh.receiveShadow = bucket.receiveShadow;
+        mesh.matrixAutoUpdate = false;
+        mesh.updateMatrix();
+        scene.add(mesh);
       });
 
       // Shared radial additive emissive bloom texture generator (zero extra CDN deps)
@@ -1268,11 +1369,33 @@
 
     const _reflLookDir = new THREE.Vector3();
     const _reflTarget = new THREE.Vector3();
+    function setWorldQuality(q) {
+      _gfxQuality = (q === 'fast' || q === 'balanced' || q === 'high') ? q : 'balanced';
+      if (planarReflector && planarReflector.mesh) {
+        planarReflector.mesh.visible = (_gfxQuality !== 'fast');
+      }
+      if (sunRef && sunRef.shadow) {
+        const targetSize = _gfxQuality === 'high' ? 2048 : 1024;
+        if (sunRef.shadow.mapSize.x !== targetSize || sunRef.shadow.mapSize.y !== targetSize) {
+          sunRef.shadow.mapSize.set(targetSize, targetSize);
+          if (sunRef.shadow.map) {
+            sunRef.shadow.map.dispose();
+            sunRef.shadow.map = null;
+          }
+        }
+      }
+    }
+
     function updatePlanarReflections() {
       if (!planarReflector || !_reflCam || !renderer || !camera) return;
+      if (_gfxQuality === 'fast') {
+        planarReflector.mesh.visible = false;
+        return;
+      }
       _reflFrame++;
-      // Throttle to every 2nd frame for smooth mobile/laptop FPS
-      if (_reflFrame % 3 !== 0) return;
+      // Throttle double-scene render aggressively for smooth FPS
+      const stride = _gfxQuality === 'balanced' ? 4 : 3;
+      if (_reflFrame % stride !== 0) return;
       // Skip rendering when player/camera is far from courtyard or beneath the floor
       if (camera.position.y < planarReflector.planeY + 0.15) return;
       const distSq = camera.position.x * camera.position.x + camera.position.z * camera.position.z;

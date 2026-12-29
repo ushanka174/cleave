@@ -118,6 +118,39 @@
       if (lt) lt.textContent = look.name;
     }
 
+    let gfxQuality = 'high';
+    let _shadowFrame = 0;
+
+    function applyGraphicsQuality(q, silent) {
+      const mode = (q === 'fast' || q === 'balanced' || q === 'high') ? q : 'balanced';
+      gfxQuality = mode;
+      const gqb = document.getElementById('gfxQualityBtn');
+      const labels = { fast: 'Fast', balanced: 'Balanced', high: 'High' };
+      if (gqb) {
+        gqb.textContent = labels[mode];
+        gqb.classList.toggle('active', mode === 'fast');
+      }
+      if (renderer) {
+        const rawDpr = window.devicePixelRatio || 1;
+        const targetDpr = mode === 'fast' ? Math.min(rawDpr, 1.5) : (mode === 'balanced' ? Math.min(rawDpr, 2.0) : rawDpr);
+        renderer.setPixelRatio(targetDpr);
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.type = mode === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+        renderer.shadowMap.autoUpdate = (mode === 'high');
+        renderer.shadowMap.needsUpdate = true;
+      }
+      if (typeof PostFX !== 'undefined') {
+        PostFX.enabled = (mode === 'high');
+        if (PostFX.enabled && PostFX.ready) PostFX.resize(window.innerWidth, window.innerHeight);
+      }
+      if (typeof setWorldQuality === 'function') {
+        setWorldQuality(mode);
+      }
+      if (!silent && typeof showToast === 'function') {
+        showToast('Graphics: ' + labels[mode]);
+      }
+    }
+
     function applySavedPrefs(prefs) {
       if (!prefs || typeof prefs !== 'object') return;
       if (prefs.autoJumpMode === 'auto' || prefs.autoJumpMode === 'on' || prefs.autoJumpMode === 'off') {
@@ -149,6 +182,9 @@
       if (typeof prefs.camDist === 'number' && Number.isFinite(prefs.camDist)) {
         camState.targetDist = THREE.MathUtils.clamp(prefs.camDist, 7, 36);
       }
+      if (prefs.gfxQuality === 'fast' || prefs.gfxQuality === 'balanced' || prefs.gfxQuality === 'high') {
+        applyGraphicsQuality(prefs.gfxQuality, true);
+      }
     }
 
     function saveCurrentPrefs() {
@@ -156,7 +192,8 @@
         autoJumpMode: player.autoJumpMode,
         forceShowJoy: Boolean(touch.forceShow),
         muted: Boolean(AudioFX.muted),
-        camDist: Number(camState.targetDist.toFixed(1))
+        camDist: Number(camState.targetDist.toFixed(1)),
+        gfxQuality
       };
       if (typeof NetClient !== 'undefined') NetClient.savePrefs(prefs);
       else try { localStorage.setItem('sfoth_prefs', JSON.stringify(prefs)); } catch (_) {}
@@ -569,7 +606,12 @@
 
       if (typeof updateSceneCulling === 'function') updateSceneCulling();
       if (typeof updatePlanarReflections === 'function') updatePlanarReflections();
-      if (typeof PostFX !== 'undefined' && PostFX.ready) {
+      if (gfxQuality !== 'high') {
+        _shadowFrame++;
+        const shadowStride = gfxQuality === 'fast' ? 3 : 2;
+        if (_shadowFrame % shadowStride === 0) renderer.shadowMap.needsUpdate = true;
+      }
+      if (typeof PostFX !== 'undefined' && PostFX.ready && PostFX.enabled) {
         PostFX.render(scene, camera);
       } else {
         renderer.render(scene, camera);
@@ -593,7 +635,7 @@
         camera.aspect = aspect;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h);
-        if (typeof PostFX !== 'undefined' && PostFX.ready) PostFX.resize(w, h);
+        if (typeof PostFX !== 'undefined' && PostFX.ready && PostFX.enabled) PostFX.resize(w, h);
       }
       window.addEventListener('resize', updateCameraProjection);
       window.addEventListener('orientationchange', () => {
@@ -1158,6 +1200,15 @@
         showToast('AutoJump: ' + labels[player.autoJumpMode]);
         saveCurrentPrefs();
       });
+      const gqb = document.getElementById('gfxQualityBtn');
+      if (gqb) {
+        gqb.addEventListener('click', () => {
+          const modes = ['fast', 'balanced', 'high'];
+          const next = modes[(modes.indexOf(gfxQuality) + 1) % modes.length];
+          applyGraphicsQuality(next, false);
+          saveCurrentPrefs();
+        });
+      }
     }
 
 
@@ -1194,6 +1245,7 @@
       initSwordAsset();
       buildSFOTHMap();
       if (typeof PostFX !== 'undefined') PostFX.init(renderer, window.innerWidth, window.innerHeight);
+      applyGraphicsQuality(_isCoarse ? 'fast' : 'high', true);
 
       playerRig = createR6RigInstance(LOOKS[lookIdx]);
       scene.add(playerRig.root);
