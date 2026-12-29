@@ -65,32 +65,41 @@
         group.position.set(pos.x, pos.y + 3.05, pos.z);
         group.rotation.y = yaw;
 
-        const coreGeo = new THREE.ConeGeometry(0.42, 4.6, 12, 1, true);
-        coreGeo.rotateX(Math.PI / 2);
+        const coreGeo = _getSharedGeo('lungeCore', () => {
+          const g = new THREE.ConeGeometry(0.42, 4.6, 12, 1, true);
+          g.rotateX(Math.PI / 2);
+          return g;
+        });
         const coreMat = new THREE.MeshBasicMaterial({
           color: 0xfff8dc, transparent: true, opacity: 0.9,
           side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending
         });
         const core = new THREE.Mesh(coreGeo, coreMat);
+        core.userData.isSharedVfx = true;
         core.position.z = 3.1;
         group.add(core);
 
-        const glowGeo = new THREE.ConeGeometry(0.88, 5.1, 12, 1, true);
-        glowGeo.rotateX(Math.PI / 2);
+        const glowGeo = _getSharedGeo('lungeGlow', () => {
+          const g = new THREE.ConeGeometry(0.88, 5.1, 12, 1, true);
+          g.rotateX(Math.PI / 2);
+          return g;
+        });
         const glowMat = new THREE.MeshBasicMaterial({
           color: 0xf5cd30, transparent: true, opacity: 0.52,
           side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending
         });
         const glow = new THREE.Mesh(glowGeo, glowMat);
+        glow.userData.isSharedVfx = true;
         glow.position.z = 2.9;
         group.add(glow);
 
-        const ringGeo = new THREE.RingGeometry(0.55, 0.92, 20);
+        const ringGeo = _getSharedGeo('lungeRing', () => new THREE.RingGeometry(0.55, 0.92, 20));
         const ringMat = new THREE.MeshBasicMaterial({
           color: 0xfde047, transparent: true, opacity: 0.85,
           side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending
         });
         const ring = new THREE.Mesh(ringGeo, ringMat);
+        ring.userData.isSharedVfx = true;
         ring.position.z = 1.65;
         group.add(ring);
 
@@ -108,33 +117,40 @@
       group.rotation.z = isBackhand ? -0.34 : 0.26;
       group.rotation.x = 0.08;
 
-      const innerGeo = new THREE.RingGeometry(2.55, 3.85, 28, 1, -1.05, 2.1);
-      innerGeo.rotateX(-Math.PI / 2);
-      const uvs = innerGeo.attributes.uv;
-      for (let i = 0; i < uvs.count; i++) {
-        // Map angle/radius smoothly for leading-edge brightness gradient
-        const px = innerGeo.attributes.position.getX(i);
-        const pz = innerGeo.attributes.position.getZ(i);
-        const r = Math.hypot(px, pz);
-        const a = Math.atan2(pz, px);
-        const u = THREE.MathUtils.clamp((a + 1.05) / 2.1, 0, 1);
-        uvs.setXY(i, isBackhand ? (1 - u) : u, (r - 2.55) / (3.85 - 2.55));
-      }
+      const innerGeo = _getSharedGeo(isBackhand ? 'slashInnerBack' : 'slashInnerFore', () => {
+        const g = new THREE.RingGeometry(2.55, 3.85, 28, 1, -1.05, 2.1);
+        g.rotateX(-Math.PI / 2);
+        const uvs = g.attributes.uv;
+        for (let i = 0; i < uvs.count; i++) {
+          const px = g.attributes.position.getX(i);
+          const pz = g.attributes.position.getZ(i);
+          const r = Math.hypot(px, pz);
+          const a = Math.atan2(pz, px);
+          const u = THREE.MathUtils.clamp((a + 1.05) / 2.1, 0, 1);
+          uvs.setXY(i, isBackhand ? (1 - u) : u, (r - 2.55) / (3.85 - 2.55));
+        }
+        return g;
+      });
       const coreMat = new THREE.MeshBasicMaterial({
         map: getSmearTexture(false), color: 0xffffff,
         transparent: true, opacity: 0.94, side: THREE.DoubleSide,
         depthWrite: false, blending: THREE.AdditiveBlending
       });
       const coreMesh = new THREE.Mesh(innerGeo, coreMat);
+      coreMesh.userData.isSharedVfx = true;
       group.add(coreMesh);
 
-      const outerGeo = new THREE.RingGeometry(2.2, 4.25, 24, 1, -1.0, 2.0);
-      outerGeo.rotateX(-Math.PI / 2);
+      const outerGeo = _getSharedGeo('slashOuter', () => {
+        const g = new THREE.RingGeometry(2.2, 4.25, 24, 1, -1.0, 2.0);
+        g.rotateX(-Math.PI / 2);
+        return g;
+      });
       const outerMat = new THREE.MeshBasicMaterial({
         color: 0xfde68a, transparent: true, opacity: 0.36,
         side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending
       });
       const outerMesh = new THREE.Mesh(outerGeo, outerMat);
+      outerMesh.userData.isSharedVfx = true;
       outerMesh.position.y = -0.02;
       group.add(outerMesh);
 
