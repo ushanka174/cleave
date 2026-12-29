@@ -646,6 +646,20 @@ const NetClient = {
           player.streak = 0;
           player.attackType = null;
           player.emote = null;
+          if (typeof spawnDeathRagdoll === 'function') {
+            let imp = null;
+            if (msg.killerId) {
+              const k = this.remotes.get(msg.killerId);
+              if (k) {
+                const dx = player.pos.x - k.pos.x;
+                const dz = player.pos.z - k.pos.z;
+                const d = Math.hypot(dx, dz) || 1;
+                imp = { x: (dx / d) * 26, y: 20, z: (dz / d) * 26 };
+              }
+            }
+            spawnDeathRagdoll(player.pos, player.yaw, currentSkin, imp, player.vel);
+          }
+          if (playerRig && playerRig.root) playerRig.root.visible = false;
           player.vel.set(0, 0, 0);
           player.lungeVelX = 0;
           player.lungeVelZ = 0;
@@ -658,6 +672,17 @@ const NetClient = {
           if (r) {
             r.alive = false;
             r.rig.root.visible = false;
+            if (typeof spawnDeathRagdoll === 'function') {
+              let imp = null;
+              const kPos = (msg.killerId === this.myId) ? player.pos : (msg.killerId ? this.remotes.get(msg.killerId)?.pos : null);
+              if (kPos) {
+                const dx = r.pos.x - kPos.x;
+                const dz = r.pos.z - kPos.z;
+                const d = Math.hypot(dx, dz) || 1;
+                imp = { x: (dx / d) * 28, y: 22, z: (dz / d) * 28 };
+              }
+              spawnDeathRagdoll(r.pos, r.yaw || 0, r.skin, imp, { x: 0, y: 0, z: 0 });
+            }
             spawnParticles(r.pos.clone().add(new THREE.Vector3(0, 2.2, 0)), 0xfde047, 14, 11);
           }
           if (msg.killerId === this.myId) {
