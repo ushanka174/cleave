@@ -942,6 +942,31 @@ wss.on('connection', (ws, req) => {
         }
         break;
       }
+      case 'vc_join': {
+        p.voiceActive = true;
+        const activeIds = [];
+        for (const other of players.values()) {
+          if (other.id !== p.id && other.voiceActive) activeIds.push(other.id);
+        }
+        send(ws, { t: 'vc_peers', ids: activeIds });
+        broadcast({ t: 'vc_join', id: p.id }, p.id);
+        break;
+      }
+      case 'vc_leave': {
+        if (p.voiceActive) {
+          p.voiceActive = false;
+          broadcast({ t: 'vc_leave', id: p.id }, p.id);
+        }
+        break;
+      }
+      case 'vc_signal': {
+        if (!p.voiceActive || !msg.to || !msg.kind || !msg.data) break;
+        const target = players.get(String(msg.to));
+        if (target && target.voiceActive) {
+          send(target.ws, { t: 'vc_signal', from: p.id, kind: String(msg.kind), data: msg.data });
+        }
+        break;
+      }
       case 'ping': {
         send(ws, { t: 'pong', ts: msg.ts, serverTimeSec: (Date.now() - SERVER_START_MS) / 1000 });
         break;
@@ -950,6 +975,10 @@ wss.on('connection', (ws, req) => {
   });
 
   ws.on('close', () => {
+    if (p.voiceActive) {
+      p.voiceActive = false;
+      broadcast({ t: 'vc_leave', id }, id);
+    }
     p.pendingAttack = null;
     players.delete(id);
     broadcast({ t: 'leave', id });

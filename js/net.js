@@ -390,6 +390,7 @@ const NetClient = {
     };
 
     ws.onclose = (ev) => {
+      if (typeof VoiceChat !== 'undefined' && VoiceChat.onDisconnect) VoiceChat.onDisconnect();
       this.connected = false;
       this.myId = null;
       player.alive = true;
@@ -589,6 +590,7 @@ const NetClient = {
         break;
       }
       case 'leave': {
+        if (typeof VoiceChat !== 'undefined') VoiceChat.onPeerLeave(msg.id);
         this.removeRemote(msg.id);
         break;
       }
@@ -774,6 +776,22 @@ const NetClient = {
         updateLeaderboardUI();
         break;
       }
+      case 'vc_peers': {
+        if (typeof VoiceChat !== 'undefined') VoiceChat.onPeers(msg.ids);
+        break;
+      }
+      case 'vc_join': {
+        if (typeof VoiceChat !== 'undefined') VoiceChat.onPeerJoin(msg.id);
+        break;
+      }
+      case 'vc_leave': {
+        if (typeof VoiceChat !== 'undefined') VoiceChat.onPeerLeave(msg.id);
+        break;
+      }
+      case 'vc_signal': {
+        if (typeof VoiceChat !== 'undefined') VoiceChat.onSignal(msg.from, msg.kind, msg.data);
+        break;
+      }
       case 'chat': {
         this.appendChatLine({ name: msg.name, isAdmin: msg.isAdmin, color: msg.color, text: msg.text });
         this.showBubble(msg.id === this.myId ? 'self' : msg.id, msg.text);
@@ -819,6 +837,9 @@ const NetClient = {
   },
 
   update(dt) {
+    if (typeof VoiceChat !== 'undefined' && VoiceChat.enabled && typeof player !== 'undefined') {
+      VoiceChat.updateProximity(player.pos, this.remotes);
+    }
     if (this.connected) {
       this.sendAccum += dt;
       if (this.sendAccum >= 0.05) {

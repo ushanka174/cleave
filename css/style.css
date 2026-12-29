@@ -305,3 +305,13 @@ body:not(.menu-open) .in-game-hud {
 body.menu-open #touchControls {
   display: none !important;
 }
+
+/* Proximity Voice Chat button states */
+#voiceBtn.vc-active {
+  background: rgba(34, 197, 94, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(34, 197, 94, 0.55);
+}
+#voiceBtn.vc-speaking {
+  background: rgba(34, 197, 94, 0.34);
+  box-shadow: inset 0 0 0 1.5px #22c55e, 0 0 10px rgba(34, 197, 94, 0.55);
+}
