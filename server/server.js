@@ -634,7 +634,7 @@ wss.on('connection', (ws, req) => {
         const horizontalDistance = Math.hypot(nextX - p.lastStateX, nextZ - p.lastStateZ);
         const verticalDistance = Math.abs(nextY - p.lastStateY);
         const inGrace = now < p.kbGraceUntil;
-        const maxHorizontalSpeed = p.walkSpeed + (inGrace ? 65 : 28);
+        const maxHorizontalSpeed = p.walkSpeed * 1.55 + (inGrace ? 65 : 20);
         const maxVerticalSpeed = nextY >= p.lastStateY ? Math.max(62, p.jumpPower + 22) : 300;
         const maxFlySpeed = Math.max(p.flySpeed, p.walkSpeed * 1.6) + 32;
         if (horizontalDistance > (p.flying ? maxFlySpeed : maxHorizontalSpeed) * elapsed ||

@@ -110,7 +110,7 @@
       let fwd = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0);
       let strafe = (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) - (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0);
       if (Math.hypot(touch.joyX, touch.joyY) > 0.01) { strafe += touch.joyX; fwd -= touch.joyY; }
-      const sprinting = false; // Default Roblox R6 speed only (WalkSpeed = 16)
+      const sprinting = Boolean(player.sprinting) && !player.flying && !player.climbing;
       const mag = Math.min(1, Math.hypot(fwd, strafe));
 
       let moveX = 0, moveZ = 0;
@@ -136,11 +136,12 @@
         player.lungeVelX = 0; player.lungeVelZ = 0;
       }
 
-      // Classic Roblox R6 instant responsive movement at WalkSpeed + impulse
-      const spd = player.walkSpeed || 16;
+      // Constant responsive movement speed regardless of joystick travel distance, direction, or camera angle
+      const baseSpd = player.walkSpeed || 16;
+      const spd = sprinting ? baseSpd * 1.55 : baseSpd;
       if (mag > 0.05) {
-        player.vel.x = moveX * spd * mag + player.lungeVelX;
-        player.vel.z = moveZ * spd * mag + player.lungeVelZ;
+        player.vel.x = moveX * spd + player.lungeVelX;
+        player.vel.z = moveZ * spd + player.lungeVelZ;
       } else {
         const stopRate = player.grounded ? 28 : 10;
         const baseVx = player.vel.x - player.lungeVelX;
@@ -191,7 +192,7 @@
         let tz = lookZ * fwd + rightZ * strafe;
         const tLen = Math.hypot(tx, ty, tz);
         if (tLen > 0.001) {
-          const scale = Math.min(1, tLen) * flySpd / tLen;
+          const scale = flySpd / tLen;
           tx *= scale; ty *= scale; tz *= scale;
         }
 

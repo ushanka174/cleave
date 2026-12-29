@@ -420,6 +420,26 @@
       document.getElementById('emoteDanceBtn').classList.toggle('active', player.emote === 'dance');
       document.getElementById('emoteFlipBtn').classList.toggle('active', player.emote === 'flip');
     }
+    function updateSprintUI() {
+      const on = Boolean(player.sprinting);
+      const runHudBtn = document.getElementById('runBtn');
+      const runTouchBtn = document.getElementById('tRun');
+      if (runHudBtn) {
+        runHudBtn.classList.toggle('active', on);
+        runHudBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      }
+      if (runTouchBtn) {
+        runTouchBtn.classList.toggle('active', on);
+        runTouchBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      }
+    }
+    function toggleSprint(forceState) {
+      const next = typeof forceState === 'boolean' ? forceState : !player.sprinting;
+      if (player.sprinting === next) return;
+      player.sprinting = next;
+      updateSprintUI();
+      showToast(player.sprinting ? 'Run ON' : 'Run OFF');
+    }
 
 
     // Fixed-timestep physics accumulator so WalkSpeed=16 stays mathematically identical at every FPS & look direction
@@ -506,6 +526,7 @@
           ? Math.min(58, hBoundedVFov)
           : Math.min(68, Math.max(58, 58 + (1.2 - aspect) * 14));
         camera.fov = THREE.MathUtils.clamp(nextFov, 44, 68);
+        camera.userData.baseFov = camera.fov;
         camera.aspect = aspect;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h);
@@ -522,6 +543,7 @@
         if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
         keys[e.code] = true;
         if (e.code === 'Space') player.jumpBuffer = 0.14;
+        else if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !player.flying) toggleSprint();
         else if (e.code === 'KeyQ') toggleSwordEquip();
         else if (e.code === 'KeyF') triggerPlayerAttack();
         else if (e.code === 'KeyR') respawnPlayer(false);
@@ -647,10 +669,9 @@
           touch.joyY = 0;
           return;
         }
-        const raw = (norm - DZ) / (1 - DZ);
-        const s = Math.pow(raw, 1.3);
-        let nx = dx / (dist || 1);
-        let ny = dy / (dist || 1);
+        const clampedDist = Math.hypot(dx, dy) || 1;
+        let nx = dx / clampedDist;
+        let ny = dy / clampedDist;
         // Subtle cardinal detent keeps straight forward/back/left/right rock-steady with no sideways drift
         const ang = Math.atan2(ny, nx);
         const nearestCard = Math.round(ang / (Math.PI / 2)) * (Math.PI / 2);
@@ -658,8 +679,9 @@
           nx = Math.cos(nearestCard);
           ny = Math.sin(nearestCard);
         }
-        touch.joyX = nx * s;
-        touch.joyY = ny * s;
+        // Always output full unit direction so speed stays strictly constant regardless of thumb position
+        touch.joyX = nx;
+        touch.joyY = ny;
       }
       function resetJoy(e) {
         if (e && e.pointerId !== undefined && joyId !== null && e.pointerId !== joyId) return;
@@ -708,6 +730,11 @@
       const sb = document.getElementById('tSlash');
       sb.addEventListener('pointerdown', e => { e.preventDefault(); triggerPlayerAttack(); sb.classList.add('pressed'); });
       ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => sb.addEventListener(ev, () => sb.classList.remove('pressed')));
+      const rb = document.getElementById('tRun');
+      if (rb) rb.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); AudioFX.unlock(); toggleSprint(); });
+      const runHudBtn = document.getElementById('runBtn');
+      if (runHudBtn) runHudBtn.addEventListener('click', () => { AudioFX.unlock(); toggleSprint(); });
+      updateSprintUI();
 
 
 
@@ -1056,8 +1083,8 @@
       renderer.toneMappingExposure = 1.04;
 
       scene = new THREE.Scene();
-      scene.background = new THREE.Color(0xd96b27);
-      scene.fog = new THREE.FogExp2(0xe89448, 0.0011);
+      scene.background = new THREE.Color(0xcf5d24);
+      scene.fog = new THREE.FogExp2(0xdc8848, 0.00145);
       camera = new THREE.PerspectiveCamera(58, window.innerWidth/window.innerHeight, 0.1, 700);
       camera.position.set(0, 8, -32);
       {
@@ -1068,6 +1095,7 @@
           aspect > 1.5 ? Math.min(58, hBoundedVFov) : Math.min(68, Math.max(58, 58 + (1.2 - aspect) * 14)),
           44, 68
         );
+        camera.userData.baseFov = camera.fov;
         camera.updateProjectionMatrix();
       }
 

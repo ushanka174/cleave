@@ -893,38 +893,81 @@
       return bytes.buffer;
     }
 
-    function initR6Assets() {
-      const buffer = base64ToArrayBuffer(EMBEDDED_GLB_BASE64);
-      const view = new DataView(buffer);
-      const jsonLen = view.getUint32(12, true);
-      const gltf = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 20, jsonLen)));
-      const binOffset = 20 + jsonLen + 8;
-      const binBytes = new Uint8Array(buffer, binOffset);
-
-      function readAcc(idx) {
-        const a = gltf.accessors[idx], bv = gltf.bufferViews[a.bufferView];
-        const off = binOffset + (bv.byteOffset||0) + (a.byteOffset||0);
-        const nComp = { SCALAR:1, VEC2:2, VEC3:3, VEC4:4, MAT4:16 }[a.type];
-        const ct = a.componentType, cs = ct===5126?4:ct===5125?4:ct===5123?2:1;
-        const stride = bv.byteStride || (nComp*cs);
-        const out = ct===5126 ? new Float32Array(a.count*nComp) : ct===5125 ? new Uint32Array(a.count*nComp) : new Uint16Array(a.count*nComp);
-        for (let i = 0; i < a.count; i++) {
-          const base = off + i*stride;
-          for (let c = 0; c < nComp; c++) {
-            const p = base + c*cs;
-            out[i*nComp+c] = ct===5126 ? view.getFloat32(p,true) : ct===5125 ? view.getUint32(p,true) : ct===5123 ? view.getUint16(p,true) : view.getUint8(p);
-          }
+    function _makeRoundedTaperedPartGeo(cx, cz, yMin, yMax, hwFn, hdFn, p = 0.36, q = 0.28, segU = 36, segV = 24) {
+      const sgnPow = (val, e) => Math.sign(val) * Math.pow(Math.abs(val), e);
+      const pos = [], uv = [], idx = [];
+      for (let i = 0; i <= segV; i++) {
+        const t = i / segV;
+        const phi = -Math.PI / 2 + t * Math.PI;
+        const ny = sgnPow(Math.sin(phi), q);
+        const rScale = (i === 0 || i === segV) ? 0.0005 : sgnPow(Math.cos(phi), q);
+        const v = (ny + 1) * 0.5;
+        const y = yMin + v * (yMax - yMin);
+        const hw = hwFn(v);
+        const hd = hdFn(v);
+        for (let j = 0; j <= segU; j++) {
+          const u = j / segU;
+          const th = u * Math.PI * 2;
+          const x = cx + hw * rScale * sgnPow(Math.cos(th), p);
+          const z = cz + hd * rScale * sgnPow(Math.sin(th), p);
+          pos.push(x, y, z);
+          uv.push(u, v);
         }
-        return { data: out, count: a.count };
       }
+      const stride = segU + 1;
+      for (let i = 0; i < segV; i++) {
+        for (let j = 0; j < segU; j++) {
+          const a = i * stride + j;
+          const b = (i + 1) * stride + j;
+          const c = b + 1;
+          const d = a + 1;
+          // Outward CCW winding: (+Y) x (+Z) = +X at theta=0
+          idx.push(a, b, d, b, c, d);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      // Keep pole normals strictly vertical so cap centers shade with zero pinch
+      const nrm = geo.attributes.normal;
+      for (let j = 0; j <= segU; j++) {
+        nrm.setXYZ(j, 0, -1, 0);
+        nrm.setXYZ(segV * stride + j, 0, 1, 0);
+      }
+      nrm.needsUpdate = true;
+      return geo;
+    }
 
-      // Build a dedicated curved face decal geometry matching Head_01's exact outer profile
-      // (Head_01 is centered at local y=0.50 with vertical cylinder r=0.6012 for y=0.199..0.801)
+    function initR6Assets() {
+      // Original stylized rounded vinyl-fighter character profile:
+      // Smoothly contoured head (slightly taller crown, soft chin taper, plush cheek curve)
+      // while matching r = 0.6012 across the front face zone so face decals and hats sit flush.
+      const headCurvePts = [
+        [0.00,   1.96],
+        [0.34,   1.965],
+        [0.49,   1.99],
+        [0.575,  2.07],
+        [0.598,  2.18],
+        [0.6012, 2.24],
+        [0.6012, 2.50],
+        [0.6012, 2.76],
+        [0.6012, 2.84],
+        [0.592,  2.93],
+        [0.550,  3.02],
+        [0.460,  3.085],
+        [0.310,  3.112],
+        [0.00,   3.118]
+      ];
+      // Build dedicated curved face decal geometry matching Head_01's exact outer profile (local pivot y=2)
       const headProfile = [
-        [0.084, 0.5784],
-        [0.199, 0.6012],
-        [0.801, 0.6012],
-        [0.916, 0.5784]
+        [0.084, 0.578],
+        [0.180, 0.598],
+        [0.240, 0.6012],
+        [0.760, 0.6012],
+        [0.840, 0.6012],
+        [0.916, 0.593]
       ];
       const sampleHeadRadius = (y) => {
         if (y <= headProfile[0][0]) return headProfile[0][1];
@@ -940,7 +983,7 @@
       };
       const fSegX = 20, fSegY = 10;
       const halfAngle = 38 * Math.PI / 180;
-      const yTop = 0.91, yBot = 0.09, decalOffset = 0.011;
+      const yTop = 0.90, yBot = 0.11, decalOffset = 0.011;
       const fPos = [], fUv = [], fIdx = [];
       for (let r = 0; r <= fSegY; r++) {
         const vr = r / fSegY; // 0 = top, 1 = bottom
@@ -949,7 +992,7 @@
         for (let c = 0; c <= fSegX; c++) {
           const uc = c / fSegX; // 0 = -X (viewer left), 1 = +X (viewer right)
           const theta = -halfAngle + halfAngle * 2 * uc;
-          fPos.push(Math.sin(theta) * rad, ly, Math.cos(theta) * rad);
+          fPos.push(Math.sin(theta) * rad * 1.005, ly, Math.cos(theta) * rad);
           fUv.push(uc, 1 - vr);
         }
       }
@@ -969,98 +1012,307 @@
       sharedFaceGeo.setIndex(fIdx);
       sharedFaceGeo.computeVertexNormals();
 
-      const jointNodes = gltf.skins[0].joints.map(j => gltf.nodes[j].name);
-      sharedR6Parts = {};
-      gltf.meshes.forEach(mesh => {
-        const prim = mesh.primitives[0];
-        const pos = readAcc(prim.attributes.POSITION);
-        const nrm = readAcc(prim.attributes.NORMAL);
-        const uv = readAcc(prim.attributes.TEXCOORD_0);
-        const jnt = readAcc(prim.attributes.JOINTS_0);
-        const idx = readAcc(prim.indices);
-        const trisByJ = {};
-        for (let t = 0; t < idx.count; t += 3) {
-          const i0=idx.data[t], i1=idx.data[t+1], i2=idx.data[t+2];
-          const jId = jnt.data[i0*4];
-          if (!trisByJ[jId]) trisByJ[jId] = [];
-          trisByJ[jId].push(i0,i1,i2);
-        }
-        Object.keys(trisByJ).forEach(jk => {
-          const name = jointNodes[Number(jk)];
-          const tris = trisByJ[jk], remap = new Map();
-          const pA=[], nA=[], uA=[], iA=[];
-          for (let k = 0; k < tris.length; k++) {
-            const o = tris[k];
-            let ni = remap.get(o);
-            if (ni === undefined) {
-              ni = pA.length/3; remap.set(o, ni);
-              pA.push(pos.data[o*3], pos.data[o*3+1], pos.data[o*3+2]);
-              nA.push(nrm.data[o*3], nrm.data[o*3+1], nrm.data[o*3+2]);
-              uA.push(uv.data[o*2], uv.data[o*2+1]);
-            }
-            iA.push(ni);
-          }
-          const geo = new THREE.BufferGeometry();
-          geo.setAttribute('position', new THREE.Float32BufferAttribute(pA, 3));
-          geo.setAttribute('normal', new THREE.Float32BufferAttribute(nA, 3));
-          geo.setAttribute('uv', new THREE.Float32BufferAttribute(uA, 2));
-          geo.setIndex(iA);
-          sharedR6Parts[name] = geo;
-        });
-      });
+      // Build smooth, gently rounded original fighter body parts (~15% closer to classic silhouette)
+      const headLathe = _makeLathe(headCurvePts, 56);
+      const hp = headLathe.attributes.position;
+      for (let i = 0; i < hp.count; i++) {
+        hp.setX(i, hp.getX(i) * 1.005);
+      }
+      hp.needsUpdate = true;
+      headLathe.computeVertexNormals();
+
+      sharedR6Parts = {
+        // Subtle athletic taper with crisp softly rounded edges (back flush at z=-0.50)
+        'Torso_00': _makeRoundedTaperedPartGeo(
+          0, 0, 0.0, 2.0,
+          v => 0.955 + v * 0.055 + 0.008 * Math.sin(v * Math.PI),
+          v => 0.492 + 0.008 * Math.sin(v * Math.PI),
+          0.25, 0.21, 40, 26
+        ),
+        // Smooth softly-beveled head close to classic silhouette
+        'Head_01': headLathe,
+        // Crisp gently rounded arms with subtle shoulder taper
+        'Left Arm_02': _makeRoundedTaperedPartGeo(
+          1.5, 0, 0.0, 2.0,
+          v => 0.465 + v * 0.025 + 0.006 * Math.sin(v * Math.PI),
+          v => 0.465 + 0.012 * Math.sin(v * Math.PI),
+          0.28, 0.23, 32, 22
+        ),
+        'Right Arm_03': _makeRoundedTaperedPartGeo(
+          -1.5, 0, 0.0, 2.0,
+          v => 0.465 + v * 0.025 + 0.006 * Math.sin(v * Math.PI),
+          v => 0.465 + 0.012 * Math.sin(v * Math.PI),
+          0.28, 0.23, 32, 22
+        ),
+        // Smooth gently rounded legs with very subtle boot flare
+        'Left Leg_04': _makeRoundedTaperedPartGeo(
+          0.5, 0, -2.0, 0.0,
+          v => 0.49 - v * 0.012 + 0.005 * Math.sin(v * Math.PI),
+          v => 0.49 - v * 0.010,
+          0.26, 0.21, 32, 22
+        ),
+        'Right Leg_05': _makeRoundedTaperedPartGeo(
+          -0.5, 0, -2.0, 0.0,
+          v => 0.49 - v * 0.012 + 0.005 * Math.sin(v * Math.PI),
+          v => 0.49 - v * 0.010,
+          0.26, 0.21, 32, 22
+        )
+      };
     }
 
-    // ---------------- Parse Embedded Linked Sword OBJ Once ----------------
+    // ---------------- Build Original Stylized Duel Blade & Procedural Textures ----------------
     let sharedSwordGeo = null;
     let sharedSwordMat = null;
+    let sharedSwordParts = null;
 
-    function initSwordAsset() {
-      const vs = [], vts = [], vns = [];
-      const pA = [], uA = [], nA = [];
-      for (const raw of SWORD_OBJ_TEXT.split('\n')) {
-        const s = raw.trim();
-        if (s.startsWith('v ')) {
-          const p = s.split(/\s+/); vs.push([+p[1], +p[2], +p[3]]);
-        } else if (s.startsWith('vt ')) {
-          const p = s.split(/\s+/); vts.push([+p[1], +p[2]]);
-        } else if (s.startsWith('vn ')) {
-          const p = s.split(/\s+/); vns.push([+p[1], +p[2], +p[3]]);
-        } else if (s.startsWith('f ')) {
-          const toks = s.split(/\s+/).slice(1);
-          for (let i = 1; i < toks.length - 1; i++) {
-            [toks[0], toks[i], toks[i+1]].forEach(tok => {
-              const parts = tok.split('/');
-              const vi = parseInt(parts[0], 10) - 1;
-              const ti = parts[1] ? parseInt(parts[1], 10) - 1 : -1;
-              const ni = parts[2] ? parseInt(parts[2], 10) - 1 : -1;
-              const v = vs[vi];
-              pA.push(v[0], v[1], v[2]);
-              if (ti >= 0 && vts[ti]) uA.push(vts[ti][0], vts[ti][1]); else uA.push(0, 0);
-              if (ni >= 0 && vns[ni]) nA.push(vns[ni][0], vns[ni][1], vns[ni][2]);
-            });
+    function _makeBladeTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      // Base honed steel gradient across blade width (bright razor edges -> cool satin mid -> subtle fuller shadow)
+      const grad = ctx.createLinearGradient(0, 0, 512, 0);
+      grad.addColorStop(0.00, '#eef4fb');
+      grad.addColorStop(0.08, '#dbe5f0');
+      grad.addColorStop(0.22, '#aab6c6');
+      grad.addColorStop(0.42, '#cfd8e3');
+      grad.addColorStop(0.50, '#8d99aa');
+      grad.addColorStop(0.58, '#cfd8e3');
+      grad.addColorStop(0.78, '#aab6c6');
+      grad.addColorStop(0.92, '#dbe5f0');
+      grad.addColorStop(1.00, '#eef4fb');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Subtle vertical brushed-steel micro grain
+      ctx.globalAlpha = 0.09;
+      for (let i = 0; i < 180; i++) {
+        const x = (i * 29) % 512;
+        ctx.fillStyle = i % 2 === 0 ? '#ffffff' : '#334155';
+        ctx.fillRect(x, 0, 1 + (i % 2), 512);
+      }
+
+      // Delicate wavy Damascus ripple shimmer near center steel
+      ctx.globalAlpha = 0.08;
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = 3;
+      for (let k = 0; k < 22; k++) {
+        ctx.beginPath();
+        const baseY = k * 25;
+        for (let x = 0; x <= 512; x += 16) {
+          const y = baseY + Math.sin(x * 0.032 + k * 0.7) * 9 + Math.cos(x * 0.015 - k) * 4;
+          if (x === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+
+      // Crisp specular highlight ridge running along each bevel shoulder
+      ctx.globalAlpha = 0.28;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(42, 0, 10, 512);
+      ctx.fillRect(460, 0, 10, 512);
+      // Subtle fuller core groove shading along blade lower 72%
+      const fGrad = ctx.createLinearGradient(0, 512, 0, 110);
+      fGrad.addColorStop(0, 'rgba(30,41,59,0.34)');
+      fGrad.addColorStop(0.75, 'rgba(30,41,59,0.20)');
+      fGrad.addColorStop(1, 'rgba(30,41,59,0)');
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = fGrad;
+      ctx.fillRect(236, 110, 40, 402);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      tex.anisotropy = 4;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      return tex;
+    }
+
+    function _makeGripTexture() {
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#262d38';
+      ctx.fillRect(0, 0, 256, 256);
+
+      // Subtle leather grain speckles
+      for (let i = 0; i < 420; i++) {
+        const x = (i * 73) % 256, y = (i * 41) % 256;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.09)';
+        ctx.fillRect(x, y, 2, 2);
+      }
+
+      // Criss-cross diamond cord wrapping
+      const step = 32;
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = '#141821';
+      for (let o = -256; o <= 512; o += step) {
+        ctx.beginPath(); ctx.moveTo(o, 0); ctx.lineTo(o + 256, 256); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(o + 256, 0); ctx.lineTo(o, 256); ctx.stroke();
+      }
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(148,163,184,0.22)';
+      for (let o = -256; o <= 512; o += step) {
+        ctx.beginPath(); ctx.moveTo(o - 2, 0); ctx.lineTo(o + 254, 256); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(o + 258, 0); ctx.lineTo(o + 2, 256); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(2, 2);
+      return tex;
+    }
+
+    function _makeSculptedBladeGeo() {
+      // High-poly diamond-fuller blade lofted from y=0.84 to sharp tip y=4.22
+      // Sharp cutting edges lie along ±Z; sculpted beveled faces & central fuller face ±X.
+      const stations = 28;
+      // 12-point symmetric cross section around (x=thickness, z=edge width) normalized [-1..1]
+      const ringTemplate = [
+        [ 0.00,  1.00], // +Z sharp edge
+        [ 0.78,  0.42], // +X/+Z bevel shoulder
+        [ 0.96,  0.18], // fuller rim
+        [ 0.62,  0.00], // fuller trough (+X)
+        [ 0.96, -0.18], // fuller rim
+        [ 0.78, -0.42], // +X/-Z bevel shoulder
+        [ 0.00, -1.00], // -Z sharp edge
+        [-0.78, -0.42],
+        [-0.96, -0.18],
+        [-0.62,  0.00], // fuller trough (-X)
+        [-0.96,  0.18],
+        [-0.78,  0.42]
+      ];
+      const m = ringTemplate.length;
+      const pos = [], uv = [], idx = [];
+      for (let i = 0; i <= stations; i++) {
+        const v = i / stations; // 0 = guard base, 1 = tip
+        const y = 0.84 + v * 3.38;
+        // Subtle leaf-blade silhouette: slender waist near v=0.22, gentle swell near v=0.68, razor point at v=1
+        let wZ, wX;
+        if (v < 0.74) {
+          const waist = 1 - 0.08 * Math.sin(v * Math.PI * 1.35);
+          const swell = 1 + 0.14 * Math.sin(Math.max(0, v - 0.18) / 0.56 * Math.PI);
+          wZ = 0.155 * waist * swell;
+          wX = 0.088 * (1 - v * 0.18);
+        } else {
+          const t = (v - 0.74) / 0.26;
+          const taper = Math.pow(Math.max(0, 1 - t), 0.78);
+          wZ = 0.155 * taper;
+          wX = 0.072 * taper;
+        }
+        // Fade central fuller groove cleanly before the beveled tip
+        const fullerDepth = Math.max(0, 1 - Math.pow(Math.max(0, (v - 0.56) / 0.22), 2));
+        for (let j = 0; j <= m; j++) {
+          const [rx, rz] = ringTemplate[j % m];
+          let sx = rx;
+          if (Math.abs(rz) < 0.01 && Math.abs(rx) > 0.1) {
+            sx = Math.sign(rx) * (0.98 - (0.98 - 0.62) * fullerDepth);
           }
+          pos.push(sx * wX, y, rz * wZ);
+          uv.push((rz + 1) * 0.5, v);
         }
       }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pA, 3));
-      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uA, 2));
-      if (nA.length === pA.length) geo.setAttribute('normal', new THREE.Float32BufferAttribute(nA, 3));
-      else geo.computeVertexNormals();
-      // Shift handle grip (Y=-2.85) to pivot origin (0,0,0) and align sharp edge along Z
-      geo.translate(0, 2.85, 0);
-      geo.rotateY(Math.PI / 2);
-      geo.scale(0.55, 0.55, 0.55);
-      sharedSwordGeo = geo;
+      const stride = m + 1;
+      for (let i = 0; i < stations; i++) {
+        for (let j = 0; j < m; j++) {
+          const a = i * stride + j;
+          const b = (i + 1) * stride + j;
+          const c = b + 1;
+          const d = a + 1;
+          // Outward winding: ring goes +Z -> +X -> -Z -> -X (CCW from +Y looking down -> d x b is outward)
+          idx.push(a, d, b, b, d, c);
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      return g;
+    }
 
-      const swTex = new THREE.TextureLoader().load(SWORD_TEX_SRC);
-      swTex.encoding = THREE.sRGBEncoding;
-      swTex.anisotropy = 4;
-      sharedSwordMat = new THREE.MeshStandardMaterial({
-        map: swTex,
-        roughness: 0.32,
-        metalness: 0.65,
+    function initSwordAsset() {
+      const bladeTex = _makeBladeTexture();
+      const gripTex = _makeGripTexture();
+
+      const bladeMat = new THREE.MeshStandardMaterial({
+        map: bladeTex,
+        color: 0xffffff,
+        roughness: 0.22,
+        metalness: 0.88,
         side: THREE.DoubleSide
       });
+      const guardMat = new THREE.MeshStandardMaterial({
+        color: 0x64748b,
+        roughness: 0.28,
+        metalness: 0.84
+      });
+      const trimMat = new THREE.MeshStandardMaterial({
+        color: 0xd9a441,
+        roughness: 0.24,
+        metalness: 0.88
+      });
+      const gripMat = new THREE.MeshStandardMaterial({
+        map: gripTex,
+        color: 0xffffff,
+        roughness: 0.72,
+        metalness: 0.14
+      });
+
+      // 1) Sculpted diamond-fuller blade (y: 0.84..4.22)
+      const bladeGeo = _makeSculptedBladeGeo();
+
+      // 2) Beveled double-wing crossguard arching slightly toward +Y (along Z edge plane)
+      const gShape = new THREE.Shape();
+      gShape.moveTo(-0.56, 0.20);
+      gShape.quadraticCurveTo(-0.42, 0.04, -0.18, 0.02);
+      gShape.lineTo(0, -0.04);
+      gShape.lineTo(0.18, 0.02);
+      gShape.quadraticCurveTo(0.42, 0.04, 0.56, 0.20);
+      gShape.quadraticCurveTo(0.46, 0.25, 0.20, 0.18);
+      gShape.lineTo(0, 0.24);
+      gShape.lineTo(-0.20, 0.18);
+      gShape.quadraticCurveTo(-0.46, 0.25, -0.56, 0.20);
+      gShape.closePath();
+      const guardGeo = _makeBevelExtrude(gShape, 0.24, 0.045, 24);
+      guardGeo.translate(0, 0, -0.12);
+      guardGeo.rotateY(Math.PI / 2);
+
+      // 3) Beveled diamond ricasso collar hugging base of blade
+      const collarGeo = _makeLathe([
+        [0.0, 0.0], [0.22, 0.0], [0.25, 0.07], [0.20, 0.16], [0.16, 0.20], [0.0, 0.20]
+      ], 20);
+
+      // 4) Ergonomic slightly contoured oval grip handle (y: -0.32..0.60)
+      const gripPts = [];
+      for (let i = 0; i <= 16; i++) {
+        const t = i / 16;
+        const y = -0.32 + t * 0.92;
+        const swell = 0.105 + 0.018 * Math.sin(t * Math.PI) + (i % 2 === 0 ? 0.006 : 0);
+        gripPts.push([swell, y]);
+      }
+      const gripGeo = _makeLathe(gripPts, 24);
+
+      // 5) Brass grip ferrule rings + chamfered octagonal pommel with recessed end-cap
+      const ringGeo = new THREE.TorusGeometry(0.118, 0.022, 12, 24);
+      ringGeo.rotateX(Math.PI / 2);
+      const pommelGeo = _makeLathe([
+        [0.0, -0.60], [0.10, -0.59], [0.18, -0.52], [0.20, -0.44],
+        [0.16, -0.36], [0.115, -0.31], [0.0, -0.31]
+      ], 16);
+
+      sharedSwordGeo = bladeGeo;
+      sharedSwordMat = bladeMat;
+      sharedSwordParts = [
+        { geo: bladeGeo, mat: bladeMat, pos: [0, 0, 0], scale: [1, 1, 1] },
+        { geo: guardGeo, mat: guardMat, pos: [0, 0.62, 0], scale: [1, 1, 1] },
+        { geo: collarGeo, mat: trimMat, pos: [0, 0.72, 0], scale: [0.68, 1, 1.08] },
+        { geo: gripGeo, mat: gripMat, pos: [0, 0, 0], scale: [0.88, 1, 1.18] },
+        { geo: ringGeo, mat: trimMat, pos: [0, 0.56, 0], scale: [0.88, 1, 1.18] },
+        { geo: ringGeo, mat: trimMat, pos: [0, -0.31, 0], scale: [0.88, 1, 1.18] },
+        { geo: pommelGeo, mat: trimMat, pos: [0, 0, 0], scale: [0.88, 1, 1.14] }
+      ];
     }
 
     // ---------------- Classic Roblox R6 Facial Expression Renderer (Separate Transparent Decal) ----------------
@@ -1402,19 +1654,30 @@
       torso.add(head, leftArm, rightArm);
       bodyPivot.add(torso, leftLeg, rightLeg);
 
-      // Mount The Original Linked Sword centered in the R6 right fist (exact Roblox RightGrip)
+      // Mount original sculpted duel blade centered in the right hand grip
       const swordPivot = new THREE.Group();
       swordPivot.position.set(0, -1.32, 0.08);
       swordPivot.rotation.order = 'XYZ';
       swordPivot.rotation.set(Math.PI / 2, 0, 0);
-      const swordMesh = new THREE.Mesh(sharedSwordGeo, sharedSwordMat);
-      swordMesh.castShadow = true;
-      swordPivot.add(swordMesh);
+      const swordGroup = new THREE.Group();
+      for (const sp of sharedSwordParts) {
+        const sm = new THREE.Mesh(sp.geo, sp.mat);
+        sm.position.set(sp.pos[0], sp.pos[1], sp.pos[2]);
+        sm.scale.set(sp.scale[0], sp.scale[1], sp.scale[2]);
+        sm.castShadow = true;
+        sm.userData.isSharedSword = true;
+        swordGroup.add(sm);
+      }
+      swordPivot.add(swordGroup);
       rightArm.add(swordPivot);
 
       const partGeos = [];
       const trackGeo = (g) => {
-        g.traverse(obj => { if (obj.isMesh && obj.geometry && obj.geometry !== sharedSwordGeo) partGeos.push(obj.geometry); });
+        g.traverse(obj => {
+          if (obj.isMesh && obj.geometry && obj.geometry !== sharedSwordGeo && !obj.userData.isSharedSword) {
+            partGeos.push(obj.geometry);
+          }
+        });
       };
       [torso, head, leftArm, rightArm, leftLeg, rightLeg].forEach(trackGeo);
 
@@ -1608,27 +1871,78 @@
           tRX = rising ? -0.08 : (fastFall ? 0.14 : 0.04);
           hRX = rising ? -0.12 : 0.08;
         } else if (hSpeed > 0.7) {
+          const baseWalk = ent.walkSpeed || 16;
+          const isRunning = Boolean(ent.sprinting) || hSpeed > baseWalk * 1.28;
+          const targetRun = isRunning ? 1 : 0;
+          ent.runBlend = (ent.runBlend || 0) + (targetRun - (ent.runBlend || 0)) * (1 - Math.exp(-10 * dt));
+          const rb = ent.runBlend;
+
           const sn = Math.min(1.8, hSpeed / 14.5);
-          ent.walkPhase += dt * (8.8 * sn + 1.5);
-          const w = ent.walkPhase, amp = 0.78 * Math.min(1.4, sn);
-          lLX = -Math.sin(w) * amp;
-          rLX = Math.sin(w) * amp;
-          lAX = Math.sin(w - 0.2) * amp * 1.08;
-          if (equipped) {
-            rAX = -Math.PI / 2 + Math.sin(w - 0.2) * 0.11 * sn;
-            lAZ = 0.14; rAZ = -0.06;
-            swRX = Math.PI / 2 + Math.sin(w) * 0.06;
-          } else {
-            rAX = -Math.sin(w - 0.2) * amp * 1.08;
-            lAZ = 0.1; rAZ = -0.1;
+          const walkRate = 8.8 * sn + 1.5;
+          const runRate = Math.min(17.2, 11.8 + hSpeed * 0.14);
+          ent.walkPhase += dt * THREE.MathUtils.lerp(walkRate, runRate, rb);
+          const w = ent.walkPhase;
+          const wAmp = 0.78 * Math.min(1.4, sn);
+
+          // Classic walk pose
+          const wLLX = -Math.sin(w) * wAmp;
+          const wRLX = Math.sin(w) * wAmp;
+          const wLAX = Math.sin(w - 0.2) * wAmp * 1.08;
+          const wRAX = equipped ? (-Math.PI / 2 + Math.sin(w - 0.2) * 0.11 * sn) : (-Math.sin(w - 0.2) * wAmp * 1.08);
+          const wLAZ = equipped ? 0.14 : 0.1;
+          const wRAZ = equipped ? -0.06 : -0.1;
+          const wSwRX = Math.PI / 2 + Math.sin(w) * 0.06;
+          const wTY = 1.0 + Math.abs(Math.cos(w)) * 0.17 * Math.min(1.3, sn) - ent.landDip;
+          const wTRX = 0.11 * Math.min(1.6, sn);
+          const wTRY = Math.sin(w) * 0.11;
+          const wTRZ = (ent.turnBank || 0) * 1.15;
+          const wHRY = -Math.sin(w - 0.35) * 0.1;
+          const wHRX = -0.05 * Math.min(1.2, sn);
+
+          // Heroic action sprint pose (explosive stride, swept-back blade dash, deep lean & shoulder drive)
+          const rLLX = -(Math.sin(w) * 1.16 + Math.sin(w * 2) * 0.12);
+          const rRLX = Math.sin(w) * 1.16 - Math.sin(w * 2) * 0.12;
+          const rLAX = equipped
+            ? (-0.28 + Math.sin(w - 0.22) * 1.08)
+            : (Math.sin(w - 0.22) * 1.24 - 0.18);
+          const rRAX = equipped
+            ? (0.50 + Math.sin(w) * 0.12)
+            : (-Math.sin(w - 0.22) * 1.24 - 0.18);
+          const rLAZ = equipped ? (0.24 - Math.max(0, -Math.sin(w - 0.22)) * 0.14) : 0.18;
+          const rRAZ = equipped ? (-0.32 + Math.cos(w) * 0.04) : -0.18;
+          const rSwRX = -Math.PI * 0.62 + Math.sin(w * 2) * 0.04;
+          const rTY = 0.96 + Math.abs(Math.sin(w)) * 0.26 - ent.landDip;
+          const rTRX = 0.36 + Math.cos(w * 2) * 0.04;
+          const rTRY = Math.sin(w) * 0.22;
+          const rTRZ = (ent.turnBank || 0) * 1.9 + Math.cos(w) * 0.06;
+          const rHRY = -rTRY * 0.72;
+          const rHRX = -rTRX * 0.80;
+          const rHRZ = -rTRZ * 0.45;
+
+          lLX = THREE.MathUtils.lerp(wLLX, rLLX, rb);
+          rLX = THREE.MathUtils.lerp(wRLX, rRLX, rb);
+          lAX = THREE.MathUtils.lerp(wLAX, rLAX, rb);
+          rAX = THREE.MathUtils.lerp(wRAX, rRAX, rb);
+          lAZ = THREE.MathUtils.lerp(wLAZ, rLAZ, rb);
+          rAZ = THREE.MathUtils.lerp(wRAZ, rRAZ, rb);
+          swRX = THREE.MathUtils.lerp(wSwRX, rSwRX, rb);
+          tY = THREE.MathUtils.lerp(wTY, rTY, rb);
+          tRX = THREE.MathUtils.lerp(wTRX, rTRX, rb);
+          tRY = THREE.MathUtils.lerp(wTRY, rTRY, rb);
+          tRZ = THREE.MathUtils.lerp(wTRZ, rTRZ, rb);
+          hRY = THREE.MathUtils.lerp(wHRY, rHRY, rb);
+          hRX = THREE.MathUtils.lerp(wHRX, rHRX, rb);
+          hRZ = THREE.MathUtils.lerp(0, rHRZ, rb);
+
+          // Kick up alternating foot-strike dust puffs while actively sprinting
+          const stepSin = Math.sin(w);
+          const stepSign = stepSin >= 0 ? 1 : -1;
+          if (ent.lastStepSign !== undefined && stepSign !== ent.lastStepSign && rb > 0.55 && typeof spawnRunPuff === 'function') {
+            spawnRunPuff(ent.pos, ent.yaw, stepSign);
           }
-          tY = 1.0 + Math.abs(Math.cos(w)) * 0.17 * Math.min(1.3, sn) - ent.landDip;
-          tRX = 0.11 * Math.min(1.6, sn);
-          tRY = Math.sin(w) * 0.11;
-          tRZ = (ent.turnBank || 0) * 1.15;
-          hRY = -Math.sin(w - 0.35) * 0.1;
-          hRX = -0.05 * Math.min(1.2, sn);
+          ent.lastStepSign = stepSign;
         } else {
+          ent.runBlend = (ent.runBlend || 0) * Math.max(0, 1 - 10 * dt);
           // Alive breathing idle stance
           const breath = Math.sin(t * 2.5);
           tY = 1.0 + breath * 0.055 - ent.landDip;

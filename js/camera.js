@@ -110,5 +110,14 @@
         oz + dz * camState.collisionDist
       );
       camera.lookAt(camState.focus);
+
+      // 6. Subtle speed-sense FOV kick while actively sprinting (never distorts resting/walk framing)
+      const baseFov = (camera.userData && camera.userData.baseFov) ? camera.userData.baseFov : 58;
+      const isSprintDash = Boolean(player.sprinting) && !player.flying && !player.climbing && player.grounded && hSpeed > (player.walkSpeed || 16) * 1.25;
+      const targetFov = baseFov + (isSprintDash ? 4.5 : 0);
+      if (Math.abs(camera.fov - targetFov) > 0.02) {
+        camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-8.5 * dt));
+        camera.updateProjectionMatrix();
+      }
     }
 

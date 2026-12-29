@@ -193,3 +193,28 @@
       }
     }
 
+    function spawnRunPuff(pos, yaw, side = 1) {
+      const backX = -Math.sin(yaw), backZ = -Math.cos(yaw);
+      const rightX = Math.cos(yaw), rightZ = -Math.sin(yaw);
+      const geo = _getSharedGeo('runDust', () => new THREE.BoxGeometry(0.24, 0.20, 0.24));
+      const mat = _getSharedMat('dust', () => new THREE.MeshBasicMaterial({ color: 0xb8b2a8, transparent: true, opacity: 0.55 }));
+      const footX = pos.x + rightX * (0.48 * side) + backX * 0.35;
+      const footZ = pos.z + rightZ * (0.48 * side) + backZ * 0.35;
+      for (let i = 0; i < 2; i++) {
+        const m = new THREE.Mesh(geo, mat);
+        m.position.set(
+          footX + (Math.random() - 0.5) * 0.35,
+          pos.y + 0.18 + Math.random() * 0.12,
+          footZ + (Math.random() - 0.5) * 0.35
+        );
+        scene.add(m);
+        const vel = new THREE.Vector3(
+          backX * (2.6 + Math.random() * 2.8) + rightX * side * (0.8 + Math.random() * 1.2) + (Math.random() - 0.5) * 1.2,
+          1.2 + Math.random() * 1.9,
+          backZ * (2.6 + Math.random() * 2.8) + rightZ * side * (0.8 + Math.random() * 1.2) + (Math.random() - 0.5) * 1.2
+        );
+        particles.push({ mesh: m, vel, life: 0.22 + Math.random() * 0.14, maxLife: 0.36 });
+      }
+    }
+
+
