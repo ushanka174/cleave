@@ -1164,9 +1164,9 @@
 
     function init() {
       const canvas = document.getElementById('gameCanvas');
-      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
       const _isCoarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, _isCoarse ? 1 : 1.5));
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: !_isCoarse, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(window.devicePixelRatio || 1); // 100% native resolution
       renderer.setSize(window.innerWidth, window.innerHeight);
       renderer.shadowMap.enabled = true;
       renderer.shadowMap.type = THREE.PCFSoftShadowMap;

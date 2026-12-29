@@ -956,27 +956,62 @@
         ambientProps.banners.push({ pivot, cloth, phase: i * 0.91 });
       });
 
-      // Drifting rising sky embers surrounding the expanded heights
-      const emberCount = 240;
+      // Upgraded rising sky embers + brazier spark plumes (single GPU draw call, soft round glow, warm color variance)
+      const emberCount = 300;
       const ePos = new Float32Array(emberCount * 3);
+      const eCol = new Float32Array(emberCount * 3);
+      const eBase = new Float32Array(emberCount * 3);
+      const eSpeed = new Float32Array(emberCount);
+      const ePhase = new Float32Array(emberCount);
+      const eHomeType = new Uint8Array(emberCount); // 0 = sky drift, 1 = brazier plume
+      const palette = [
+        new THREE.Color(0xfff0b3),
+        new THREE.Color(0xffb347),
+        new THREE.Color(0xff7b29),
+        new THREE.Color(0xff4d1a)
+      ];
+      const plumeCount = Math.min(96, brazierCoords.length * 4);
       for (let i = 0; i < emberCount; i++) {
-        const ang = Math.random() * Math.PI * 2;
-        const rad = 28 + Math.random() * 235;
-        ePos[i * 3] = Math.cos(ang) * rad;
-        ePos[i * 3 + 1] = -38 + Math.random() * 108;
-        ePos[i * 3 + 2] = Math.sin(ang) * rad;
+        const isPlume = (i < plumeCount && brazierCoords.length > 0);
+        eHomeType[i] = isPlume ? 1 : 0;
+        let x, y, z;
+        if (isPlume) {
+          const b = brazierCoords[i % brazierCoords.length];
+          x = b.x + (Math.random() - 0.5) * 1.4;
+          y = b.baseY + 2.0 * (b.scale || 1);
+          z = b.z + (Math.random() - 0.5) * 1.4;
+          eBase[i * 3] = b.x; eBase[i * 3 + 1] = y; eBase[i * 3 + 2] = b.z;
+          ePos[i * 3] = x; ePos[i * 3 + 1] = y + Math.random() * 11.0; ePos[i * 3 + 2] = z;
+          eSpeed[i] = 3.2 + Math.random() * 3.8;
+        } else {
+          const ang = Math.random() * Math.PI * 2;
+          const rad = 22 + Math.random() * 230;
+          x = Math.cos(ang) * rad;
+          y = -38 + Math.random() * 108;
+          z = Math.sin(ang) * rad;
+          eBase[i * 3] = x; eBase[i * 3 + 1] = -38; eBase[i * 3 + 2] = z;
+          ePos[i * 3] = x; ePos[i * 3 + 1] = y; ePos[i * 3 + 2] = z;
+          eSpeed[i] = 2.0 + Math.random() * 2.8;
+        }
+        ePhase[i] = Math.random() * Math.PI * 2;
+        const c = palette[Math.floor(Math.random() * palette.length)];
+        eCol[i * 3] = c.r; eCol[i * 3 + 1] = c.g; eCol[i * 3 + 2] = c.b;
       }
       const emberGeo = new THREE.BufferGeometry();
       emberGeo.setAttribute('position', new THREE.BufferAttribute(ePos, 3));
+      emberGeo.setAttribute('color', new THREE.BufferAttribute(eCol, 3));
       const emberPts = new THREE.Points(
         emberGeo,
         new THREE.PointsMaterial({
-          color: 0xffd27a, size: 1.25, transparent: true, opacity: 0.85,
+          map: fireBloomTex, size: 1.95, vertexColors: true,
+          transparent: true, opacity: 0.92,
           blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false
         })
       );
+      emberPts.frustumCulled = false;
       scene.add(emberPts);
       ambientProps.embers = emberPts;
+      ambientProps.emberData = { base: eBase, speed: eSpeed, phase: ePhase, homeType: eHomeType };
 
       // --- PLANAR REFLECTION (Central Courtyard polished stone Fresnel mirror) ---
       try {
@@ -1167,11 +1202,24 @@
         b.pivot.rotation.x = 0.08 + Math.sin(t * 2.8 + b.phase) * 0.08;
         b.cloth.rotation.x = Math.sin(t * 4.4 + b.phase) * 0.05;
       }
-      if (ambientProps.embers) {
+      if (ambientProps.embers && ambientProps.emberData) {
         const pos = ambientProps.embers.geometry.attributes.position;
+        const ed = ambientProps.emberData;
         for (let i = 0; i < pos.count; i++) {
-          let y = pos.getY(i) + (2.6 + (i % 5) * 0.55) * dt;
-          if (y > 62) y = -38;
+          const ph = ed.phase[i];
+          const isPlume = ed.homeType[i] === 1;
+          let y = pos.getY(i) + ed.speed[i] * dt;
+          const baseY = ed.base[i * 3 + 1];
+          const maxY = isPlume ? baseY + 14.5 : 68;
+          if (y > maxY) {
+            y = baseY;
+            pos.setX(i, ed.base[i * 3] + (isPlume ? (Math.sin(t * 3.1 + ph) * 0.65) : 0));
+            pos.setZ(i, ed.base[i * 3 + 2] + (isPlume ? (Math.cos(t * 2.7 + ph) * 0.65) : 0));
+          } else {
+            const sway = isPlume ? 1.1 : 1.9;
+            pos.setX(i, pos.getX(i) + Math.sin(t * 1.4 + ph + y * 0.14) * sway * dt);
+            pos.setZ(i, pos.getZ(i) + Math.cos(t * 1.1 + ph * 1.3 + y * 0.12) * sway * dt);
+          }
           pos.setY(i, y);
         }
         pos.needsUpdate = true;
