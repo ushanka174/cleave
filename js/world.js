@@ -72,7 +72,10 @@
     const keys = {};
     const touch = { joyX: 0, joyY: 0, forceShow: false };
 
-    const ambientProps = { flames: [], banners: [], embers: null, lights: [], lanterns: [], glows: [], time: 0 };
+    const ambientProps = { flames: [], banners: [], embers: null, lights: [], lanterns: [], glows: [], shafts: [], time: 0 };
+    let planarReflector = null;
+    let _reflFrame = 0;
+    let _reflCam = null;
 
     function buildSFOTHMap() {
       // Warm sunset lighting harmonized with the fiery crimson-gold skybox
@@ -162,6 +165,16 @@
           if (skyMat.map) skyMat.map.dispose();
           skyMat.map = tex;
           skyMat.needsUpdate = true;
+          if (typeof THREE.PMREMGenerator !== 'undefined' && renderer) {
+            try {
+              const pmrem = new THREE.PMREMGenerator(renderer);
+              pmrem.compileEquirectangularShader();
+              const envRT = pmrem.fromEquirectangular(tex);
+              if (scene.environment && scene.environment.dispose) scene.environment.dispose();
+              scene.environment = envRT.texture;
+              pmrem.dispose();
+            } catch (_) {}
+          }
         } catch (_) {
           const tex = new THREE.CanvasTexture(skyImg);
           tex.encoding = THREE.sRGBEncoding;
@@ -569,10 +582,25 @@
         let mat = matCache.get(key);
         if (!mat) {
           const isTrans = alpha < 0.95;
-          mat = new THREE.MeshStandardMaterial({
-            map: getBaseStudTexture(hex), roughness: isTrans ? 0.25 : 0.58, metalness: isTrans ? 0.18 : 0.06,
-            transparent: isTrans, opacity: isTrans ? alpha : 1
-          });
+          const isGold = hex === PAL.gold;
+          const isPolished = hex === '#d6d3d1' || hex === '#1f1d1b' || hex === PAL.crimson;
+          if (isTrans || isGold || isPolished) {
+            mat = new THREE.MeshPhysicalMaterial({
+              map: getBaseStudTexture(hex),
+              roughness: isTrans ? 0.14 : (isGold ? 0.24 : 0.36),
+              metalness: isGold ? 0.72 : (isTrans ? 0.16 : 0.12),
+              clearcoat: isTrans ? 0.92 : (isGold ? 0.68 : 0.48),
+              clearcoatRoughness: isTrans ? 0.08 : (isGold ? 0.14 : 0.22),
+              reflectivity: isTrans ? 0.9 : 0.7,
+              transparent: isTrans,
+              opacity: isTrans ? alpha : 1
+            });
+          } else {
+            mat = new THREE.MeshStandardMaterial({
+              map: getBaseStudTexture(hex), roughness: 0.58, metalness: 0.06,
+              transparent: false, opacity: 1
+            });
+          }
           matCache.set(key, mat);
         }
         const geo = new THREE.BoxGeometry(w, h, d);
@@ -596,6 +624,10 @@
         mesh.position.set(cx, cy, cz);
         mesh.receiveShadow = !decorOnly;
         mesh.castShadow = (alpha > 0.9 && !decorOnly);
+        if (!isDisappear && !isWobbly) {
+          mesh.matrixAutoUpdate = false;
+          mesh.updateMatrix();
+        }
         scene.add(mesh);
 
         if (decorOnly) return;
@@ -706,7 +738,7 @@
       const buildChessKing = (x, y, z, colorHex, crownHex) => {
         const kg = new THREE.Group();
         kg.position.set(x, y, z);
-        const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35, metalness: 0.25 });
+        const mat = new THREE.MeshPhysicalMaterial({ color: colorHex, roughness: 0.26, metalness: 0.28, clearcoat: 0.72, clearcoatRoughness: 0.14 });
         const crownMat = new THREE.MeshStandardMaterial({ color: crownHex, roughness: 0.22, metalness: 0.78 });
         const base = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.85, 0.9, 12), mat);
         base.position.y = 0.45;
@@ -781,7 +813,7 @@
       {
         const sg = new THREE.Group();
         sg.position.set(-130, 22, 172);
-        const steelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.85 });
+        const steelMat = new THREE.MeshPhysicalMaterial({ color: 0xcbd5e1, roughness: 0.18, metalness: 0.88, clearcoat: 0.75, clearcoatRoughness: 0.12 });
         const goldMat = new THREE.MeshStandardMaterial({ color: 0xd4a43a, roughness: 0.3, metalness: 0.82 });
         const gripMat = new THREE.MeshStandardMaterial({ color: 0x3b2820, roughness: 0.85, metalness: 0.08 });
         const plinth = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 5.4, 2.2, 7), ironMat);
@@ -913,6 +945,129 @@
       scene.add(emberPts);
       ambientProps.embers = emberPts;
 
+      // --- PLANAR REFLECTION (Central Courtyard polished stone Fresnel mirror) ---
+      try {
+        const reflRT = new THREE.WebGLRenderTarget(512, 512, {
+          minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+          format: THREE.RGBAFormat, depthBuffer: true, stencilBuffer: false
+        });
+        const reflMat = new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          uniforms: {
+            tRefl: { value: reflRT.texture },
+            uTextureMatrix: { value: new THREE.Matrix4() },
+            uStrength: { value: 0.30 },
+            uTint: { value: new THREE.Color(0xffe0b8) }
+          },
+          vertexShader: `
+            uniform mat4 uTextureMatrix;
+            varying vec4 vProjUv;
+            varying vec3 vWorldPos;
+            varying vec2 vUv;
+            void main() {
+              vUv = uv;
+              vec4 wp = modelMatrix * vec4(position, 1.0);
+              vWorldPos = wp.xyz;
+              vProjUv = uTextureMatrix * wp;
+              gl_Position = projectionMatrix * viewMatrix * wp;
+            }
+          `,
+          fragmentShader: `
+            uniform sampler2D tRefl;
+            uniform float uStrength;
+            uniform vec3 uTint;
+            varying vec4 vProjUv;
+            varying vec3 vWorldPos;
+            varying vec2 vUv;
+            void main() {
+              // Fade cleanly to zero near the outer edge of the polished duel ring
+              vec2 c = vUv * 2.0 - 1.0;
+              float edge = 1.0 - smoothstep(0.62, 0.98, max(abs(c.x), abs(c.y)));
+              if (edge <= 0.005) discard;
+              vec3 viewDir = normalize(cameraPosition - vWorldPos);
+              float fresnel = pow(1.0 - max(dot(viewDir, vec3(0.0, 1.0, 0.0)), 0.0), 2.4);
+              vec2 uv = vProjUv.xy / max(vProjUv.w, 0.0001);
+              // Subtle stone micro-ripple distortion
+              uv += vec2(sin(vWorldPos.x * 1.1) * 0.0018, cos(vWorldPos.z * 1.1) * 0.0018);
+              vec3 reflCol = texture2D(tRefl, clamp(uv, 0.002, 0.998)).rgb * uTint;
+              float alpha = edge * (0.10 + fresnel * 0.85) * uStrength;
+              gl_FragColor = vec4(reflCol, alpha);
+            }
+          `
+        });
+        const reflGeo = new THREE.PlaneGeometry(54, 54);
+        const reflMesh = new THREE.Mesh(reflGeo, reflMat);
+        reflMesh.rotation.x = -Math.PI / 2;
+        reflMesh.position.set(0, 0.04, 0);
+        reflMesh.renderOrder = 2;
+        scene.add(reflMesh);
+        _reflCam = new THREE.PerspectiveCamera();
+        planarReflector = {
+          mesh: reflMesh, rt: reflRT, mat: reflMat,
+          planeY: 0.04, texMatrix: reflMat.uniforms.uTextureMatrix.value
+        };
+      } catch (_) {}
+
+      // --- VOLUMETRIC LIGHT SHAFTS (God Rays, GPU-cheap additive Fresnel cones) ---
+      const makeVolShaft = (x, y, z, topR, botR, height, colorHex, opacity, rotX, rotZ, phase) => {
+        const geo = new THREE.CylinderGeometry(topR, botR, height, 18, 1, true);
+        const mat = new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          uniforms: {
+            uColor: { value: new THREE.Color(colorHex) },
+            uOpacity: { value: opacity },
+            uTime: { value: 0 }
+          },
+          vertexShader: `
+            varying vec2 vUv;
+            varying vec3 vNormalView;
+            varying vec3 vViewPos;
+            void main() {
+              vUv = uv;
+              vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+              vViewPos = -mvPos.xyz;
+              vNormalView = normalize(normalMatrix * normal);
+              gl_Position = projectionMatrix * mvPos;
+            }
+          `,
+          fragmentShader: `
+            uniform vec3 uColor;
+            uniform float uOpacity;
+            uniform float uTime;
+            varying vec2 vUv;
+            varying vec3 vNormalView;
+            varying vec3 vViewPos;
+            void main() {
+              float edge = abs(dot(normalize(vNormalView), normalize(vViewPos)));
+              edge = pow(edge, 1.85);
+              float vert = smoothstep(0.0, 0.28, vUv.y) * smoothstep(1.0, 0.35, vUv.y);
+              float shimmer = 0.88 + 0.12 * sin(vUv.y * 10.0 - uTime * 0.9);
+              float a = edge * vert * uOpacity * shimmer;
+              gl_FragColor = vec4(uColor, a);
+            }
+          `
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(x, y, z);
+        mesh.rotation.set(rotX, 0, rotZ);
+        mesh.frustumCulled = true;
+        mesh.renderOrder = 3;
+        scene.add(mesh);
+        ambientProps.shafts.push({ mat, baseOpacity: opacity, phase });
+      };
+      // Sun god-rays angled from SUN_OFFSET (58, 96, 44) across hero landmarks
+      makeVolShaft(12, 34, 8, 9, 26, 76, 0xffd08a, 0.085, -0.34, 0.42, 0.0);
+      makeVolShaft(14, 38, 178, 8, 22, 74, 0xffc878, 0.075, -0.34, 0.42, 1.3);
+      makeVolShaft(196, 36, 0, 5, 16, 62, 0xffe09c, 0.085, -0.26, 0.32, 2.4);
+      // Landmark vertical sanctuary beams (reinforce sightlines & map navigation!)
+      makeVolShaft(-130, 44, 172, 2.5, 9.5, 52, 0xfde68a, 0.10, 0, 0, 3.1);
+      makeVolShaft(130, 46, 172, 3.0, 11.0, 54, 0xffb74d, 0.085, 0, 0, 4.0);
+      makeVolShaft(0, -10, 0, 1.8, 7.5, 24, 0xff9f45, 0.11, 0, 0, 5.2);
+
       // SpawnLocation pad right on the main central courtyard
       const spawnMat = [
         new THREE.MeshStandardMaterial({ color: 0x9ca3af }),
@@ -983,6 +1138,58 @@
         }
         pos.needsUpdate = true;
       }
+      for (let i = 0; i < ambientProps.shafts.length; i++) {
+        const sh = ambientProps.shafts[i];
+        sh.mat.uniforms.uTime.value = t + sh.phase;
+        sh.mat.uniforms.uOpacity.value = sh.baseOpacity * (0.9 + Math.sin(t * 0.7 + sh.phase) * 0.1);
+      }
+    }
+
+    function updatePlanarReflections() {
+      if (!planarReflector || !_reflCam || !renderer || !camera) return;
+      _reflFrame++;
+      // Throttle to every 2nd frame for smooth mobile/laptop FPS
+      if (_reflFrame % 2 !== 0) return;
+      // Skip rendering when player/camera is far from courtyard or beneath the floor
+      if (camera.position.y < planarReflector.planeY + 0.15) return;
+      const distSq = camera.position.x * camera.position.x + camera.position.z * camera.position.z;
+      if (distSq > 165 * 165) return;
+
+      const planeY = planarReflector.planeY;
+      _reflCam.fov = camera.fov;
+      _reflCam.aspect = camera.aspect;
+      _reflCam.near = camera.near;
+      _reflCam.far = camera.far;
+      _reflCam.position.set(camera.position.x, 2 * planeY - camera.position.y, camera.position.z);
+
+      const lookDir = new THREE.Vector3();
+      camera.getWorldDirection(lookDir);
+      const target = camera.position.clone().add(lookDir);
+      target.y = 2 * planeY - target.y;
+      _reflCam.up.set(0, 1, 0);
+      _reflCam.lookAt(target);
+      _reflCam.updateMatrixWorld();
+      _reflCam.updateProjectionMatrix();
+
+      const tm = planarReflector.texMatrix;
+      tm.set(
+        0.5, 0.0, 0.0, 0.5,
+        0.0, 0.5, 0.0, 0.5,
+        0.0, 0.0, 0.5, 0.5,
+        0.0, 0.0, 0.0, 1.0
+      );
+      tm.multiply(_reflCam.projectionMatrix);
+      tm.multiply(_reflCam.matrixWorldInverse);
+
+      const prevTarget = renderer.getRenderTarget();
+      const prevShadow = renderer.shadowMap.autoUpdate;
+      renderer.shadowMap.autoUpdate = false;
+      planarReflector.mesh.visible = false;
+      renderer.setRenderTarget(planarReflector.rt);
+      renderer.render(scene, _reflCam);
+      planarReflector.mesh.visible = true;
+      renderer.setRenderTarget(prevTarget);
+      renderer.shadowMap.autoUpdate = prevShadow;
     }
 
     function updateSFOTHMechanisms(dt) {
