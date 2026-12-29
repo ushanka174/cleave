@@ -61,6 +61,7 @@
       godMode: false,
       walkSpeed: 16,
       sprinting: false,
+      shiftLock: false,
       alive: true,
       voidReported: false,
       face: 'smile',
