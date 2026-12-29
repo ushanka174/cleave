@@ -83,7 +83,13 @@
 
       // 5. Spring-arm collision avoidance (ignore vanished tiles & tiny ladder rungs so thin parts don't spasm zoom)
       let hitDist = desiredDist;
-      const ox = camState.focus.x, oy = camState.focus.y, oz = camState.focus.z;
+      const targetShoulder = player.shiftLock ? 1.65 : 0;
+      camState.shoulderOffset = (camState.shoulderOffset || 0) + (targetShoulder - (camState.shoulderOffset || 0)) * (1 - Math.exp(-14 * dt));
+      const rightX = Math.cos(camState.yaw);
+      const rightZ = -Math.sin(camState.yaw);
+      const ox = camState.focus.x + rightX * camState.shoulderOffset;
+      const oy = camState.focus.y;
+      const oz = camState.focus.z + rightZ * camState.shoulderOffset;
       for (let i = 0; i < platforms.length; i++) {
         const p = platforms[i];
         if (p.active === false) continue;
@@ -109,7 +115,11 @@
         oy + dy * camState.collisionDist + shakeY,
         oz + dz * camState.collisionDist
       );
-      camera.lookAt(camState.focus);
+      camera.lookAt(
+        camState.focus.x + rightX * camState.shoulderOffset,
+        camState.focus.y,
+        camState.focus.z + rightZ * camState.shoulderOffset
+      );
 
       // 6. Subtle speed-sense FOV kick while actively sprinting (never distorts resting/walk framing)
       const baseFov = (camera.userData && camera.userData.baseFov) ? camera.userData.baseFov : 58;
