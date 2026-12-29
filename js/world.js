@@ -72,7 +72,7 @@
     const keys = {};
     const touch = { joyX: 0, joyY: 0, forceShow: false };
 
-    const ambientProps = { flames: [], banners: [], embers: null, lights: [], time: 0 };
+    const ambientProps = { flames: [], banners: [], embers: null, lights: [], lanterns: [], glows: [], time: 0 };
 
     function buildSFOTHMap() {
       // Warm sunset lighting harmonized with the fiery crimson-gold skybox
@@ -409,21 +409,156 @@
       addBox(0, 33.2, 95.5, 8, 1.6, 169, PAL.slate);         // Z=11..180, top=34.0
       addBox(0, 33.2, -64.5, 8, 1.6, 107, PAL.slate);        // Z=-118..-11, top=34.0
 
-      // --- 7. DISTANT FLOATING CITADEL MONOLITHS & RUINED ARCHES (scenery depth) ---
+      // --- 7. EXPANDED MULTI-LOOP ARENA ZONES (3+ routes, clear landmarks, fair jumps) ---
+      // 7A. FAR EAST: SKY COLOSSEUM / SUNSPIRE TERRACE (X = 166..226, Z = -30..30, top = 12)
+      // Broad stepped arch bridge descending from East Deck (X=132, Y=16 -> X=166, Y=12)
+      addBox(140, 14.5, 0, 18, 2.0, 16, PAL.stone);           // X=131..149, top=15.5
+      addBox(157, 12.6, 0, 18, 2.0, 16, PAL.trim);            // X=148..166, top=13.6
+      // Flanking stepping-stone skywalk links (N/S loops around the bridge)
+      [-28, 28].forEach(rz => {
+        addBox(140, 13.5, rz, 12, 2.0, 10, PAL.slate);
+        addBox(156, 11.5, rz, 12, 1.4, 10, PAL.sand, 1, { isWobbly: true });
+      });
+      // Main Colosseum Deck (top = 12.0)
+      addBox(196, 10.5, 0, 60, 3.0, 60, PAL.deck, 1, { isDeck: true });
+      addBox(196, 4.0, 0, 44, 10.0, 44, PAL.dark);
+      addBox(196, -18.0, 0, 16, 36.0, 16, PAL.earth);
+      // Colonnade of 8 rim pillars with emissive braziers
       [
-        [-72, -16, -78, 12, 26, 12, PAL.dark],
-        [82, -20, 88, 14, 30, 14, PAL.earth],
-        [-144, 4, 68, 11, 22, 11, PAL.stone],
-        [148, 8, -72, 12, 24, 12, PAL.dark],
-        [-138, -24, -84, 16, 18, 16, PAL.earth],
-        [56, -26, 152, 11, 28, 11, PAL.stone],
-        [-56, -26, 152, 11, 28, 11, PAL.stone],
-        [190, 2, 112, 16, 42, 16, PAL.dark],
-        [-195, -6, 120, 18, 46, 18, PAL.earth],
-        [184, -12, -128, 16, 38, 16, PAL.dark],
-        [-180, -14, -135, 15, 34, 15, PAL.stone],
-        [0, -32, 246, 26, 52, 16, PAL.dark],
-        [0, -30, -198, 22, 48, 16, PAL.earth]
+        [170, -24], [170, 24], [222, -24], [222, 24],
+        [196, -26], [196, 26], [172, 0], [220, 0]
+      ].forEach(([px, pz], idx) => {
+        if (idx >= 6) return; // keep center sightlines open!
+        addBox(px, 19.0, pz, 4.2, 14.0, 4.2, PAL.trim);
+        addBox(px, 26.6, pz, 5.4, 1.2, 5.4, PAL.gold);
+        addBrazier(px, 27.2, pz, idx < 2, 0.95);
+      });
+      // Easter Egg #1: Sunspire Sundial & Obelisk Ring (196, 12, 0)
+      addBox(196, 12.3, 0, 18, 0.6, 18, PAL.gold, 1, { decorOnly: true });
+      addBox(196, 12.7, 0, 11, 0.6, 11, PAL.stone, 1, { decorOnly: true });
+      addBox(196, 22.0, 0, 3.0, 18.0, 3.0, PAL.slate);
+      addBox(196, 32.0, 0, 2.0, 3.6, 2.0, PAL.gold);
+      [[196, -8], [196, 8], [188, 0], [204, 0]].forEach(([rx, rz]) => {
+        addBox(rx, 14.8, rz, 1.8, 5.0, 1.8, PAL.crimson, 1, { decorOnly: true });
+      });
+
+      // 7B. FAR EAST OFF-DECK: FLOATING CHESSBOARD ISLAND (Easter Egg #2)
+      addBox(231, 13.5, -14, 10, 1.6, 10, PAL.stone);        // step 1 from X=226, Y=12
+      addBox(239, 16.5, -16, 10, 1.6, 10, PAL.trim);         // step 2
+      addBox(254, 19.0, -18, 24, 2.0, 24, PAL.dark, 1, { isDeck: true }); // top = 20.0
+      for (let cx = 0; cx < 6; cx++) {
+        for (let cz = 0; cz < 6; cz++) {
+          const isLight = (cx + cz) % 2 === 0;
+          addBox(244 + cx * 4, 20.12, -28 + cz * 4, 4, 0.24, 4, isLight ? '#d6d3d1' : '#1f1d1b', 1, { decorOnly: true });
+        }
+      }
+
+      // 7C. FAR WEST: ASHEN WATCHTOWER & RUINED AQUEDUCT (X = -222..-166, Z = -28..28, top = 8)
+      // Ruined Aqueduct bridge from West Courtyard (X=-122, Y=4 -> X=-166, Y=8)
+      addBox(-136, 4.8, 0, 28, 2.0, 12, PAL.stone);          // top = 5.8
+      addBox(-158, 6.8, 0, 18, 2.0, 12, PAL.trim);           // top = 7.8
+      [-136, -154].forEach(ax => {
+        addBox(ax, -10.0, 0, 4.0, 28.0, 10.0, PAL.dark, 1, { decorOnly: true });
+      });
+      // Flanking stepping stones
+      [-26, 26].forEach(rz => {
+        addBox(-138, 5.4, rz, 12, 1.6, 10, PAL.slate);
+        addBox(-156, 7.0, rz, 12, 1.4, 10, PAL.sand, 1, { isWobbly: true });
+      });
+      // Ashen Plaza (top = 8.0)
+      addBox(-194, 6.5, 0, 56, 3.0, 56, PAL.deck, 1, { isDeck: true });
+      addBox(-194, -1.0, 0, 40, 12.0, 40, PAL.dark);
+      addBox(-194, -20.0, 0, 14, 30.0, 14, PAL.earth);
+      [[-216, -22], [-216, 22], [-172, -22], [-172, 22]].forEach(([bx, bz], i) => {
+        addBrazier(bx, 8.0, bz, i === 0, 1.0);
+      });
+      // Tall Ashen Watchtower (East face at X=-194 flush with ladder!)
+      addBox(-201, 24.0, 0, 14, 32, 14, PAL.stone);          // Y=8..40, X=-208..-194
+      addBox(-201, 41.0, 0, 14, 2.0, 14, PAL.slate);         // Y=40..42, flush!
+      addBox(-207.2, 43.1, 0, 1.6, 2.2, 14, PAL.gold);       // back parapet only
+      addBanner(-208.3, 38.0, 0, -Math.PI / 2, 3.4, 10.0, PAL.gold);
+      addLadder(-193.45, 0, 8.0, 42.0, 'z');
+
+      // 7D. FAR NORTH-EAST: FLOATING EMBER ISLES (loop linking East Deck <-> North Keep)
+      // Route from East Deck (108, 16, 31) -> Ember Isles (130, 22, 172)
+      addBox(112, 16.0, 48, 14, 2.0, 14, PAL.stone);
+      addBox(118, 17.5, 72, 14, 1.4, 14, PAL.sand, 1, { isWobbly: true });
+      addBox(122, 19.0, 96, 16, 2.0, 16, PAL.slate);
+      addBox(126, 20.5, 122, 14, 1.4, 14, PAL.crimson, 1, { isDisappear: true });
+      // Main Ember Isle Plaza (X=98..162, Z=144..198, top=22)
+      addBox(130, 20.5, 172, 64, 3.0, 54, PAL.deck, 1, { isDeck: true });
+      addBox(130, 12.0, 172, 42, 14.0, 36, PAL.dark);
+      addBrazier(106, 22.0, 152, true, 1.0);
+      addBrazier(154, 22.0, 152, false, 1.0);
+      addBrazier(106, 22.0, 192, false, 1.0);
+      addBrazier(154, 22.0, 192, false, 1.0);
+      // Disappearing shortcut bridge linking Northern Keep (X=34, Y=0) -> Ember Isles (X=98, Y=22)
+      for (let i = 0; i < 4; i++) {
+        addBox(46 + i * 14, 3.5 + i * 5.0, 172, 11, 1.3, 12, i % 2 === 0 ? PAL.crimson : PAL.slate, 1, { isDisappear: true });
+      }
+      // Elevated Sky-Lantern Shrine archway (Easter Egg #4 base)
+      addBox(130, 27.5, 184, 3.0, 11.0, 3.0, PAL.crimson);
+      addBox(130, 27.5, 160, 3.0, 11.0, 3.0, PAL.crimson);
+      addBox(130, 33.8, 172, 4.2, 2.2, 30.0, PAL.gold);
+
+      // 7E. FAR NORTH-WEST: CLOUD SANCTUARY (loop linking West Courtyard <-> North Keep)
+      addBox(-108, 6.0, 56, 14, 2.0, 14, PAL.glass, 0.62);
+      addBox(-114, 10.0, 80, 14, 2.0, 14, PAL.slate);
+      addBox(-120, 14.0, 104, 14, 2.0, 14, PAL.glass, 0.62);
+      addBox(-126, 18.0, 128, 16, 2.0, 16, PAL.stone);
+      // Main Cloud Sanctuary Deck (X=-162..-98, Z=144..198, top=22)
+      addBox(-130, 20.5, 172, 64, 3.0, 54, PAL.trim, 1, { isDeck: true });
+      addBox(-130, 13.0, 172, 44, 12.0, 38, PAL.slate);
+      addBrazier(-154, 22.0, 152, false, 0.95);
+      addBrazier(-106, 22.0, 152, true, 0.95);
+      addBrazier(-154, 22.0, 192, false, 0.95);
+      addBrazier(-106, 22.0, 192, false, 0.95);
+      // Stepping-stone skywalk linking Northern Keep (X=-34, Y=0) -> Cloud Sanctuary (X=-98, Y=22)
+      for (let i = 0; i < 4; i++) {
+        addBox(-46 - i * 14, 3.5 + i * 5.0, 172, 11, 1.4, 12, i % 2 === 0 ? PAL.stone : PAL.glass, i % 2 === 0 ? 1 : 0.65);
+      }
+
+      // 7F. FAR SOUTH: GATEHOUSE OVERLOOK (X = -42..42, Z = -208..-154, top = 10)
+      // Twin flanking staircases from Southern Overlook (Z=-129, Y=0) to Gatehouse (Z=-154, Y=10)
+      [-26, 26].forEach(sx => {
+        for (let i = 0; i < 4; i++) {
+          addBox(sx, 1.2 + i * 2.5, -135 - i * 6.5, 11, 2.4, 8, i % 2 === 0 ? PAL.stone : PAL.trim);
+        }
+      });
+      // Center narrow duel beam bridging across the chasm
+      addBox(0, 9.2, -142.5, 6, 1.6, 28, PAL.slate);
+      // Main Gatehouse Overlook Deck (top = 10.0)
+      addBox(0, 8.5, -182, 84, 3.0, 56, PAL.deck, 1, { isDeck: true });
+      addBox(0, 1.0, -182, 64, 12.0, 42, PAL.dark);
+      // Twin Gatehouse Pylons framing the southern horizon
+      [-18, 18].forEach(gx => {
+        addBox(gx, 22.0, -172, 8, 24, 8, PAL.stone);
+        addBox(gx, 34.8, -172, 10, 1.6, 10, PAL.gold);
+        addBrazier(gx, 35.6, -172, true, 1.15);
+      });
+      addBox(0, 31.0, -172, 30, 3.2, 6, PAL.crimson);
+      addBanner(0, 29.4, -168.5, Math.PI, 4.2, 8.2, PAL.gold);
+
+      // 7G. DEEP FLANKING ROUTE: UNDER-CITADEL CATWALK (Y = -22, runs under courtyard!)
+      addBox(0, -23.0, 32, 14, 2.0, 212, PAL.dark, 1, { isDeck: true }); // Z = -74..138, top = -22
+      // Wider central shrine room beneath courtyard spawn
+      addBox(0, -23.0, 0, 34, 2.0, 34, PAL.stone, 1, { isDeck: true });
+      // Side landing tabs & verified flush ladders up to South Courtyard and North Keep
+      addBox(-20, -23.0, -34, 16, 2.0, 14, PAL.slate);
+      addLadder(-24, -37.55, -22.0, 0.0, 'x');
+      addBox(20, -23.0, 144, 16, 2.0, 14, PAL.slate);
+      addLadder(24, 147.45, -22.0, 0.0, 'x');
+
+      // --- 8. DISTANT FLOATING CITADEL MONOLITHS (framing the expanded skyline) ---
+      [
+        [-140, -22, -165, 16, 36, 16, PAL.dark],
+        [152, -26, -172, 18, 40, 18, PAL.earth],
+        [-255, 6, 98, 18, 48, 18, PAL.stone],
+        [262, 10, 96, 18, 46, 18, PAL.dark],
+        [-248, -18, -110, 20, 42, 20, PAL.earth],
+        [258, -16, -128, 22, 44, 22, PAL.stone],
+        [0, -36, 286, 32, 64, 20, PAL.dark],
+        [0, -34, -278, 28, 58, 20, PAL.earth]
       ].forEach(([x, y, z, w, h, d, col]) => addBox(x, y, z, w, h, d, col, 1, { decorOnly: true }));
 
       // Instantiate meshes & physics platforms from original block list
@@ -499,14 +634,44 @@
         }
       });
 
-      // Instantiate glowing citadel braziers
+      // Shared radial additive emissive bloom texture generator (zero extra CDN deps)
+      const makeBloomTex = (stops) => {
+        const c = document.createElement('canvas');
+        c.width = 128; c.height = 128;
+        const ctx = c.getContext('2d');
+        const grad = ctx.createRadialGradient(64, 64, 2, 64, 64, 62);
+        stops.forEach(([pos, color]) => grad.addColorStop(pos, color));
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 128, 128);
+        return new THREE.CanvasTexture(c);
+      };
+      const fireBloomTex = makeBloomTex([
+        [0.0, 'rgba(255, 244, 214, 1.0)'],
+        [0.24, 'rgba(255, 168, 56, 0.78)'],
+        [0.58, 'rgba(255, 92, 18, 0.25)'],
+        [1.0, 'rgba(180, 32, 0, 0.0)']
+      ]);
+      const goldBloomTex = makeBloomTex([
+        [0.0, 'rgba(255, 250, 224, 1.0)'],
+        [0.3, 'rgba(253, 224, 71, 0.65)'],
+        [0.65, 'rgba(245, 158, 11, 0.20)'],
+        [1.0, 'rgba(180, 83, 9, 0.0)']
+      ]);
+
+      // Instantiate glowing citadel braziers with HDR-style additive emissive bloom halos
       const ironMat = new THREE.MeshStandardMaterial({ color: 0x262220, roughness: 0.72, metalness: 0.45 });
-      const emberMat = new THREE.MeshBasicMaterial({ color: 0xffb347 });
-      const flameMat = new THREE.MeshBasicMaterial({ color: 0xff6b1a, transparent: true, opacity: 0.90 });
+      const emberMat = new THREE.MeshBasicMaterial({
+        color: 0xffe4a0, transparent: true, opacity: 0.96,
+        blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false
+      });
+      const flameMat = new THREE.MeshBasicMaterial({
+        color: 0xff6b1a, transparent: true, opacity: 0.88,
+        blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false
+      });
       const bowlGeo = new THREE.CylinderGeometry(1.15, 0.72, 1.0, 8);
       const footGeo = new THREE.CylinderGeometry(0.42, 0.68, 0.7, 6);
-      const flameGeo = new THREE.ConeGeometry(0.75, 2.1, 7);
-      const coreGeo = new THREE.ConeGeometry(0.42, 1.35, 6);
+      const flameGeo = new THREE.ConeGeometry(0.78, 2.25, 7);
+      const coreGeo = new THREE.ConeGeometry(0.44, 1.4, 6);
       brazierCoords.forEach((b, i) => {
         const g = new THREE.Group();
         g.position.set(b.x, b.baseY, b.z);
@@ -516,19 +681,196 @@
         const bowl = new THREE.Mesh(bowlGeo, ironMat);
         bowl.position.y = 1.05;
         const outer = new THREE.Mesh(flameGeo, flameMat);
-        outer.position.y = 2.2;
+        outer.position.y = 2.25;
         const core = new THREE.Mesh(coreGeo, emberMat);
-        core.position.y = 1.9;
-        g.add(foot, bowl, outer, core);
+        core.position.y = 1.92;
+        const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: fireBloomTex, color: 0xff9b3a, transparent: true, opacity: 0.64,
+          blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false
+        }));
+        halo.position.y = 2.15;
+        halo.scale.set(5.6, 6.2, 1);
+        g.add(foot, bowl, outer, core, halo);
         scene.add(g);
-        ambientProps.flames.push({ outer, core, phase: i * 1.37 });
+        ambientProps.flames.push({ outer, core, halo, phase: i * 1.37, baseScale: 5.6 });
         if (b.withLight) {
-          const pl = new THREE.PointLight(0xff8c3a, 1.15, 28, 1.8);
+          const pl = new THREE.PointLight(0xff8c3a, 1.35, 34, 1.7);
           pl.position.set(b.x, b.baseY + 2.8 * b.scale, b.z);
           scene.add(pl);
-          ambientProps.lights.push({ light: pl, phase: i * 1.73, base: 1.15 });
+          ambientProps.lights.push({ light: pl, phase: i * 1.73, base: 1.35 });
         }
       });
+
+      // --- EASTER EGG PROPS (Environmental Storytelling) ---
+      // Easter Egg #2 pieces: Two oversized carved Chess Kings on Floating Chessboard Island (254, 20, -18)
+      const buildChessKing = (x, y, z, colorHex, crownHex) => {
+        const kg = new THREE.Group();
+        kg.position.set(x, y, z);
+        const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35, metalness: 0.25 });
+        const crownMat = new THREE.MeshStandardMaterial({ color: crownHex, roughness: 0.22, metalness: 0.78 });
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.85, 0.9, 12), mat);
+        base.position.y = 0.45;
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.35, 3.6, 12), mat);
+        body.position.y = 2.6;
+        const collar = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.22, 8, 16), crownMat);
+        collar.rotation.x = Math.PI / 2;
+        collar.position.y = 4.4;
+        const head = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 0.88, 1.3, 12), mat);
+        head.position.y = 5.1;
+        const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.4, 0.32), crownMat);
+        crossV.position.y = 6.3;
+        const crossH = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.3, 0.32), crownMat);
+        crossH.position.y = 6.5;
+        kg.add(base, body, collar, head, crossV, crossH);
+        scene.add(kg);
+      };
+      buildChessKing(248, 20.24, -22, 0xe7e5e4, 0xd4a43a);
+      buildChessKing(260, 20.24, -14, 0x262626, 0xf59e0b);
+
+      // Easter Egg #3: Crowned Mini-King Statue atop Ashen Watchtower (-201, 42, 0)
+      {
+        const mg = new THREE.Group();
+        mg.position.set(-201, 42, 0);
+        const stoneMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.7, metalness: 0.1 });
+        const goldMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.22, metalness: 0.82 });
+        const ped = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.4, 3.2), stoneMat);
+        ped.position.y = 0.7;
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.2, 1.1), stoneMat);
+        torso.position.y = 2.6;
+        const head = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 1.2), stoneMat);
+        head.position.y = 4.4;
+        const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.62, 0.55, 6), goldMat);
+        crown.position.y = 5.25;
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.6, 0.5), new THREE.MeshBasicMaterial({ color: 0xfef08a, toneMapped: false }));
+        blade.position.set(1.25, 3.4, 0.4);
+        const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: goldBloomTex, color: 0xfde047, transparent: true, opacity: 0.58,
+          blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false
+        }));
+        halo.position.set(1.25, 4.1, 0.4);
+        halo.scale.set(4.5, 4.5, 1);
+        mg.add(ped, torso, head, crown, blade, halo);
+        scene.add(mg);
+        ambientProps.glows.push({ sprite: halo, phase: 0.4, base: 4.5 });
+      }
+
+      // Easter Egg #4: Floating Rising Sky-Lanterns above Ember Isles Shrine (130, 26..48, 172)
+      const lanternGeo = new THREE.CylinderGeometry(0.55, 0.42, 1.05, 8);
+      const lanternMat = new THREE.MeshBasicMaterial({
+        color: 0xffd166, transparent: true, opacity: 0.94,
+        blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false
+      });
+      for (let i = 0; i < 8; i++) {
+        const lg = new THREE.Group();
+        const lx = 114 + (i % 4) * 10 + (Math.random() - 0.5) * 3;
+        const lz = 158 + Math.floor(i / 4) * 24 + (Math.random() - 0.5) * 4;
+        const ly = 26 + Math.random() * 14;
+        lg.position.set(lx, ly, lz);
+        const mesh = new THREE.Mesh(lanternGeo, lanternMat);
+        const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: goldBloomTex, color: 0xffb703, transparent: true, opacity: 0.55,
+          blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false
+        }));
+        halo.scale.set(3.8, 3.8, 1);
+        lg.add(mesh, halo);
+        scene.add(lg);
+        ambientProps.lanterns.push({ group: lg, baseY: 26, maxY: 50, speed: 1.4 + (i % 3) * 0.55, phase: i * 1.1 });
+      }
+
+      // Easter Egg #5: Giant Embedded Greatsword Monument on Cloud Sanctuary (-130, 22, 172)
+      {
+        const sg = new THREE.Group();
+        sg.position.set(-130, 22, 172);
+        const steelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.85 });
+        const goldMat = new THREE.MeshStandardMaterial({ color: 0xd4a43a, roughness: 0.3, metalness: 0.82 });
+        const gripMat = new THREE.MeshStandardMaterial({ color: 0x3b2820, roughness: 0.85, metalness: 0.08 });
+        const plinth = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 5.4, 2.2, 7), ironMat);
+        plinth.position.y = 1.1;
+        const sword = new THREE.Group();
+        sword.position.set(0, 1.8, 0);
+        sword.rotation.z = 0.22;
+        sword.rotation.x = -0.14;
+        const blade = new THREE.Mesh(new THREE.BoxGeometry(2.2, 16.5, 0.55), steelMat);
+        blade.position.y = 8.2;
+        const guard = new THREE.Mesh(new THREE.BoxGeometry(6.8, 1.15, 1.35), goldMat);
+        guard.position.y = 16.4;
+        const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 4.2, 8), gripMat);
+        grip.position.y = 19.0;
+        const pommel = new THREE.Mesh(new THREE.OctahedronGeometry(0.95), goldMat);
+        pommel.position.y = 21.4;
+        const runeGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: goldBloomTex, color: 0xfde047, transparent: true, opacity: 0.65,
+          blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false
+        }));
+        runeGlow.position.y = 16.4;
+        runeGlow.scale.set(9.5, 9.5, 1);
+        sword.add(blade, guard, grip, pommel, runeGlow);
+        sg.add(plinth, sword);
+        scene.add(sg);
+        ambientProps.glows.push({ sprite: runeGlow, phase: 2.1, base: 9.5 });
+      }
+
+      // Easter Egg #6: Fallen Knight's Camp behind South Gatehouse (0, 10, -201)
+      {
+        const cg = new THREE.Group();
+        cg.position.set(0, 10, -201);
+        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(2.2, 0), ironMat);
+        rock.position.set(-2.2, 1.2, -1.0);
+        const shield = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 0.25, 6), new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.5, metalness: 0.4 }));
+        shield.rotation.set(0.35, 0.4, 0.1);
+        shield.position.set(-1.1, 1.3, 0.4);
+        const lanternPost = new THREE.Mesh(new THREE.BoxGeometry(0.35, 3.8, 0.35), ironMat);
+        lanternPost.position.set(2.4, 1.9, 0.2);
+        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.9, 0.75), emberMat);
+        lamp.position.set(2.4, 3.6, 0.2);
+        const lampHalo = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: fireBloomTex, color: 0xffb347, transparent: true, opacity: 0.62,
+          blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false
+        }));
+        lampHalo.position.set(2.4, 3.6, 0.2);
+        lampHalo.scale.set(4.8, 4.8, 1);
+        cg.add(rock, shield, lanternPost, lamp, lampHalo);
+        scene.add(cg);
+        ambientProps.glows.push({ sprite: lampHalo, phase: 1.5, base: 4.8 });
+      }
+
+      // Easter Egg #7: Secret Under-Deck Campfire Shrine (0, -22, 0)
+      {
+        const cf = new THREE.Group();
+        cf.position.set(0, -22, 0);
+        const logMat = new THREE.MeshStandardMaterial({ color: 0x452c1e, roughness: 0.92, metalness: 0.05 });
+        for (let i = 0; i < 3; i++) {
+          const log = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 3.4, 6), logMat);
+          log.rotation.z = Math.PI / 2;
+          log.rotation.y = (i * Math.PI) / 3;
+          log.position.y = 0.25;
+          cf.add(log);
+        }
+        const stoneRingMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.88 });
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          const st = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.55, 0.7), stoneRingMat);
+          st.position.set(Math.cos(a) * 2.2, 0.27, Math.sin(a) * 2.2);
+          st.rotation.y = -a;
+          cf.add(st);
+        }
+        const outer = new THREE.Mesh(new THREE.ConeGeometry(1.15, 3.2, 7), flameMat);
+        outer.position.y = 1.8;
+        const core = new THREE.Mesh(new THREE.ConeGeometry(0.65, 2.0, 6), emberMat);
+        core.position.y = 1.3;
+        const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: fireBloomTex, color: 0xff8c3a, transparent: true, opacity: 0.72,
+          blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false
+        }));
+        halo.position.y = 1.8;
+        halo.scale.set(8.2, 8.2, 1);
+        const pl = new THREE.PointLight(0xff8c3a, 1.8, 36, 1.5);
+        pl.position.set(0, 2.6, 0);
+        cf.add(outer, core, halo, pl);
+        scene.add(cf);
+        ambientProps.flames.push({ outer, core, halo, phase: 4.2, baseScale: 8.2 });
+        ambientProps.lights.push({ light: pl, phase: 3.1, base: 1.8 });
+      }
 
       // Instantiate animated waving citadel banners
       const bannerPoleMat = new THREE.MeshStandardMaterial({ color: 0xc79a3a, roughness: 0.35, metalness: 0.6 });
@@ -549,21 +891,24 @@
         ambientProps.banners.push({ pivot, cloth, phase: i * 0.91 });
       });
 
-      // Drifting rising sky embers surrounding the heights
-      const emberCount = 140;
+      // Drifting rising sky embers surrounding the expanded heights
+      const emberCount = 240;
       const ePos = new Float32Array(emberCount * 3);
       for (let i = 0; i < emberCount; i++) {
         const ang = Math.random() * Math.PI * 2;
-        const rad = 28 + Math.random() * 145;
+        const rad = 28 + Math.random() * 235;
         ePos[i * 3] = Math.cos(ang) * rad;
-        ePos[i * 3 + 1] = -36 + Math.random() * 96;
+        ePos[i * 3 + 1] = -38 + Math.random() * 108;
         ePos[i * 3 + 2] = Math.sin(ang) * rad;
       }
       const emberGeo = new THREE.BufferGeometry();
       emberGeo.setAttribute('position', new THREE.BufferAttribute(ePos, 3));
       const emberPts = new THREE.Points(
         emberGeo,
-        new THREE.PointsMaterial({ color: 0xffd27a, size: 1.05, transparent: true, opacity: 0.78, depthWrite: false })
+        new THREE.PointsMaterial({
+          color: 0xffd27a, size: 1.25, transparent: true, opacity: 0.85,
+          blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false
+        })
       );
       scene.add(emberPts);
       ambientProps.embers = emberPts;
@@ -601,6 +946,24 @@
         const flick = 0.88 + Math.sin(t * 11.5 + f.phase) * 0.14 + Math.cos(t * 19.3 + f.phase * 2) * 0.08;
         f.outer.scale.set(0.95 + (flick - 0.88) * 0.4, flick, 0.95 + (flick - 0.88) * 0.4);
         f.core.scale.set(1, 0.9 + Math.sin(t * 15.2 + f.phase) * 0.16, 1);
+        if (f.halo) {
+          const s = (f.baseScale || 5.6) * (0.92 + Math.sin(t * 10.2 + f.phase) * 0.11 + Math.cos(t * 17.5 + f.phase) * 0.05);
+          f.halo.scale.set(s, s * 1.1, 1);
+          f.halo.material.opacity = 0.56 + Math.sin(t * 13.4 + f.phase) * 0.14;
+        }
+      }
+      for (let i = 0; i < ambientProps.glows.length; i++) {
+        const g = ambientProps.glows[i];
+        const pulse = 0.9 + Math.sin(t * 2.6 + g.phase) * 0.12;
+        g.sprite.scale.set(g.base * pulse, g.base * pulse, 1);
+        g.sprite.material.opacity = 0.5 + Math.sin(t * 3.1 + g.phase) * 0.14;
+      }
+      for (let i = 0; i < ambientProps.lanterns.length; i++) {
+        const ln = ambientProps.lanterns[i];
+        let y = ln.group.position.y + ln.speed * dt;
+        if (y > ln.maxY) y = ln.baseY;
+        ln.group.position.y = y;
+        ln.group.position.x += Math.sin(t * 1.2 + ln.phase) * 0.25 * dt;
       }
       for (let i = 0; i < ambientProps.lights.length; i++) {
         const l = ambientProps.lights[i];
