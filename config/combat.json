@@ -1,8 +1,0 @@
-{
-  "slashHitMs": 90,
-  "lungeHitMs": 75,
-  "slashCooldownS": 0.28,
-  "lungeCooldownS": 0.38,
-  "slash": { "reach": 7.4, "innerReach": 2.3, "arcDeg": 90, "damage": 12 },
-  "lunge": { "reach": 9.8, "innerReach": 2.5, "arcDeg": 68.4, "damage": 22 }
-}
