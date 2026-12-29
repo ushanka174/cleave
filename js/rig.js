@@ -844,6 +844,7 @@
           group.add(coreRing);
 
           refs.flames = [];
+          refs.bloomSprites = [];
           const tankPts = [
             [0.0, -0.56], [0.16, -0.54], [0.24, -0.44], [0.25, -0.10],
             [0.265, -0.06], [0.25, -0.02], [0.25, 0.36], [0.265, 0.40],
@@ -855,8 +856,37 @@
           ];
           const bellGeo = _makeLathe(bellPts, 36);
           const flameGeo = _makeLathe([
-            [0.0, -0.72], [0.09, -0.52], [0.16, -0.24], [0.14, -0.04], [0.0, 0.0]
+            [0.0, -0.82], [0.10, -0.58], [0.17, -0.26], [0.14, -0.04], [0.0, 0.0]
           ], 28);
+          const innerFlameGeo = _makeLathe([
+            [0.0, -0.48], [0.06, -0.32], [0.095, -0.14], [0.075, -0.02], [0.0, 0.0]
+          ], 20);
+          // Shared additive radial bloom sprite texture for jetpack exhaust
+          if (!window.__jetpackBloomTex) {
+            const c = document.createElement('canvas');
+            c.width = 128; c.height = 128;
+            const ctx = c.getContext('2d');
+            const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 62);
+            g.addColorStop(0.0, 'rgba(224, 247, 255, 1.0)');
+            g.addColorStop(0.22, 'rgba(56, 189, 248, 0.85)');
+            g.addColorStop(0.55, 'rgba(14, 165, 233, 0.28)');
+            g.addColorStop(1.0, 'rgba(2, 132, 199, 0.0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, 128, 128);
+            window.__jetpackBloomTex = new THREE.CanvasTexture(c);
+          }
+          const outerFlameMat = new THREE.MeshBasicMaterial({
+            color: 0x38bdf8, transparent: true, opacity: 0.9,
+            blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false
+          });
+          const innerFlameMat = new THREE.MeshBasicMaterial({
+            color: 0xf0f9ff, transparent: true, opacity: 0.96,
+            blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false
+          });
+          const bloomSpriteMat = new THREE.SpriteMaterial({
+            map: window.__jetpackBloomTex, color: 0x7dd3fc, transparent: true, opacity: 0.78,
+            blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false
+          });
 
           [-0.44, 0.44].forEach(tx => {
             const tank = _accMesh(tankGeo, 0xcbd5e1, { roughness: 0.24, metalness: 0.8 });
@@ -866,19 +896,25 @@
             stripe.position.set(tx, 0.32, -0.84);
             const bell = _accMesh(bellGeo, 0x1e293b, { roughness: 0.32, metalness: 0.78, doubleSided: true });
             bell.position.set(tx, -0.44, -0.84);
-            const flame = _accMesh(flameGeo, 0x7dd3fc, {
-              roughness: 0.08, metalness: 0, emissive: 0x0ea5e9, emissiveIntensity: 1.45, noShadow: true
-            });
+            const flame = new THREE.Mesh(flameGeo, outerFlameMat);
             flame.position.set(tx, -0.78, -0.84);
             flame.visible = false;
+            const innerCore = new THREE.Mesh(innerFlameGeo, innerFlameMat);
+            innerCore.position.set(0, -0.02, 0);
+            flame.add(innerCore);
+            const bloom = new THREE.Sprite(bloomSpriteMat.clone());
+            bloom.position.set(tx, -1.02, -0.84);
+            bloom.scale.set(1.55, 2.05, 1);
+            bloom.visible = false;
             // Curved manifold fuel hose connecting core to tank
             const hose = new THREE.CatmullRomCurve3([
               new THREE.Vector3(tx * 0.36, 0.36, -0.76),
               new THREE.Vector3(tx * 0.78, 0.62, -0.92),
               new THREE.Vector3(tx, 0.48, -0.84)
             ]);
-            group.add(tank, stripe, bell, flame, _accMesh(_makeTaperedTubeGeo(hose, 20, 12, () => 0.038), 0x0f172a, { roughness: 0.55, metalness: 0.35 }));
+            group.add(tank, stripe, bell, flame, bloom, _accMesh(_makeTaperedTubeGeo(hose, 20, 12, () => 0.038), 0x0f172a, { roughness: 0.55, metalness: 0.35 }));
             refs.flames.push(flame);
+            refs.bloomSprites.push(bloom);
           });
           animType = 'jetpack';
           break;
@@ -2177,9 +2213,20 @@
           backAnim.refs.rightWing.rotation.y = -(baseOpen + flap);
         } else if (backAnim.animType === 'jetpack' && backAnim.refs.flames) {
           const thrusting = ent.flying || (!ent.grounded && ent.vel.y > 2);
-          backAnim.refs.flames.forEach(f => {
+          backAnim.refs.flames.forEach((f, idx) => {
             f.visible = thrusting;
-            if (thrusting) f.scale.y = 0.75 + Math.random() * 0.75;
+            const pulse = 0.78 + Math.random() * 0.78;
+            if (thrusting) {
+              f.scale.set(0.92 + Math.random() * 0.22, pulse, 0.92 + Math.random() * 0.22);
+            }
+            const b = backAnim.refs.bloomSprites && backAnim.refs.bloomSprites[idx];
+            if (b) {
+              b.visible = thrusting;
+              if (thrusting) {
+                b.scale.set(1.45 + pulse * 0.38, 1.85 + pulse * 0.65, 1);
+                b.material.opacity = 0.62 + Math.random() * 0.32;
+              }
+            }
           });
         }
       }
