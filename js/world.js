@@ -109,93 +109,148 @@
       rimLight.position.set(-70, 38, -60);
       scene.add(rimLight);
 
-      // Load Nano Banana 3 fiery heights skybox with seamless horizontal wrap crossfade
-      // + instant matching gradient fallback while the image streams in
-      function makeFallbackSkyTexture() {
-        const c = document.createElement('canvas');
-        c.width = 512; c.height = 256;
-        const ctx = c.getContext('2d');
-        const g = ctx.createLinearGradient(0, 0, 0, 256);
-        g.addColorStop(0.00, '#3a110e');
-        g.addColorStop(0.28, '#8a2517');
-        g.addColorStop(0.46, '#d95826');
-        g.addColorStop(0.50, '#ffb84d');
-        g.addColorStop(0.56, '#f6d899');
-        g.addColorStop(1.00, '#fff3b8');
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, 512, 256);
-        const tex = new THREE.CanvasTexture(c);
-        tex.encoding = THREE.sRGBEncoding;
-        tex.mapping = THREE.EquirectangularReflectionMapping;
-        return tex;
+      // --- TRUE ROBLOX-STYLE 6-SIDED CUBEMAP SKYBOX (zero circle/sphere distortion!) ---
+      function buildRobloxSkyboxCube() {
+        const size = 256;
+        const sunDir = SUN_OFFSET.clone().normalize();
+        const faces = [];
+
+        const hash2 = (x, y) => {
+          const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+          return n - Math.floor(n);
+        };
+        const noise2 = (x, y) => {
+          const ix = Math.floor(x), iy = Math.floor(y);
+          const fx = x - ix, fy = y - iy;
+          const ux = fx * fx * (3 - 2 * fx);
+          const uy = fy * fy * (3 - 2 * fy);
+          const a = hash2(ix, iy);
+          const b = hash2(ix + 1, iy);
+          const c = hash2(ix, iy + 1);
+          const d = hash2(ix + 1, iy + 1);
+          return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+        };
+        const fbm = (x, y) => {
+          let v = 0, amp = 0.5;
+          for (let i = 0; i < 4; i++) {
+            v += amp * noise2(x, y);
+            x *= 2.04; y *= 2.04; amp *= 0.5;
+          }
+          return v;
+        };
+
+        const faceDirs = [
+          (u, v) => [ 1, -v, -u], // +X (right)
+          (u, v) => [-1, -v,  u], // -X (left)
+          (u, v) => [ u,  1,  v], // +Y (top)
+          (u, v) => [ u, -1, -v], // -Y (bottom)
+          (u, v) => [ u, -v,  1], // +Z (front)
+          (u, v) => [-u, -v, -1]  // -Z (back)
+        ];
+
+        const lerp = (a, b, t) => a + (b - a) * t;
+        const clamp01 = (x) => x < 0 ? 0 : (x > 1 ? 1 : x);
+
+        for (let f = 0; f < 6; f++) {
+          const c = document.createElement('canvas');
+          c.width = size; c.height = size;
+          const ctx = c.getContext('2d');
+          const img = ctx.createImageData(size, size);
+          const data = img.data;
+          const dirFn = faceDirs[f];
+
+          for (let py = 0; py < size; py++) {
+            const v = ((py + 0.5) / size) * 2 - 1;
+            for (let px = 0; px < size; px++) {
+              const u = ((px + 0.5) / size) * 2 - 1;
+              const raw = dirFn(u, v);
+              const len = Math.sqrt(raw[0] * raw[0] + raw[1] * raw[1] + raw[2] * raw[2]);
+              const dx = raw[0] / len, dy = raw[1] / len, dz = raw[2] / len;
+
+              let r, g, b;
+              if (dy >= 0) {
+                const h = Math.pow(clamp01(dy), 0.55);
+                if (h < 0.32) {
+                  const t = h / 0.32;
+                  r = lerp(255, 224, t);
+                  g = lerp(176, 86, t);
+                  b = lerp(74, 34, t);
+                } else {
+                  const t = (h - 0.32) / 0.68;
+                  r = lerp(224, 52, t);
+                  g = lerp(86, 18, t);
+                  b = lerp(34, 24, t);
+                }
+              } else {
+                const t = clamp01(-dy * 1.45);
+                r = lerp(255, 118, t);
+                g = lerp(176, 48, t);
+                b = lerp(74, 28, t);
+              }
+
+              const horizon = Math.exp(-Math.abs(dy) * 7.5);
+              r += horizon * 32;
+              g += horizon * 24;
+              b += horizon * 6;
+
+              if (dy > 0.03) {
+                const invY = 1.0 / (dy + 0.16);
+                const cx = dx * invY * 0.95;
+                const cz = dz * invY * 0.95;
+                const cl = fbm(cx * 1.6 + 4.2, cz * 1.6 - 1.7);
+                const clMask = clamp01((cl - 0.48) * 3.4) * clamp01((dy - 0.03) * 7.0);
+                const sunAlign = Math.max(0, dx * sunDir.x + dy * sunDir.y + dz * sunDir.z);
+                const cr = lerp(164, 255, Math.pow(sunAlign, 1.5));
+                const cg = lerp(74, 214, Math.pow(sunAlign, 1.8));
+                const cb = lerp(66, 148, Math.pow(sunAlign, 2.0));
+                r = lerp(r, cr, clMask * 0.72);
+                g = lerp(g, cg, clMask * 0.72);
+                b = lerp(b, cb, clMask * 0.72);
+              }
+
+              const sDot = dx * sunDir.x + dy * sunDir.y + dz * sunDir.z;
+              if (sDot > 0) {
+                const halo = Math.pow(sDot, 16) * 0.55 + Math.pow(sDot, 128) * 0.75;
+                r += halo * 255;
+                g += halo * 195;
+                b += halo * 110;
+                if (sDot > 0.9965) {
+                  const disc = clamp01((sDot - 0.9965) / 0.0018);
+                  r = lerp(r, 255, disc);
+                  g = lerp(g, 248, disc);
+                  b = lerp(b, 218, disc);
+                }
+              }
+
+              const idx = (py * size + px) * 4;
+              data[idx]     = Math.min(255, Math.max(0, r));
+              data[idx + 1] = Math.min(255, Math.max(0, g));
+              data[idx + 2] = Math.min(255, Math.max(0, b));
+              data[idx + 3] = 255;
+            }
+          }
+          ctx.putImageData(img, 0, 0);
+          faces.push(c);
+        }
+
+        const cubeTex = new THREE.CubeTexture(faces);
+        cubeTex.encoding = THREE.sRGBEncoding;
+        cubeTex.needsUpdate = true;
+        return cubeTex;
       }
 
-      const skyMat = new THREE.MeshBasicMaterial({
-        map: makeFallbackSkyTexture(),
-        side: THREE.BackSide,
-        depthWrite: false,
-        fog: false
-      });
-      scene.add(new THREE.Mesh(new THREE.SphereGeometry(520, 48, 32), skyMat));
-
-      const skyImg = new Image();
-      skyImg.crossOrigin = 'anonymous';
-      skyImg.onload = () => {
+      const skyCubeTex = buildRobloxSkyboxCube();
+      scene.background = skyCubeTex;
+      if (typeof THREE.PMREMGenerator !== 'undefined' && renderer) {
         try {
-          const w = skyImg.naturalWidth || 1024;
-          const h = skyImg.naturalHeight || 512;
-          const c = document.createElement('canvas');
-          c.width = w; c.height = h;
-          const ctx = c.getContext('2d');
-          // Shift by half width and softly crossfade center seam so the 360° wrap is completely invisible
-          const half = Math.floor(w / 2);
-          ctx.drawImage(skyImg, half, 0, w - half, h, 0, 0, w - half, h);
-          ctx.drawImage(skyImg, 0, 0, half, h, w - half, 0, half, h);
-
-          const blendW = Math.max(24, Math.floor(w * 0.08));
-          const patch = document.createElement('canvas');
-          patch.width = blendW; patch.height = h;
-          const pctx = patch.getContext('2d');
-          // Pull original seamless center slice to mask the joined left/right edge smoothly
-          const origCenterX = Math.floor(w / 2) - Math.floor(blendW / 2);
-          pctx.drawImage(skyImg, origCenterX, 0, blendW, h, 0, 0, blendW, h);
-          pctx.globalCompositeOperation = 'destination-in';
-          const mask = pctx.createLinearGradient(0, 0, blendW, 0);
-          mask.addColorStop(0.0, 'rgba(0,0,0,0)');
-          mask.addColorStop(0.5, 'rgba(0,0,0,1)');
-          mask.addColorStop(1.0, 'rgba(0,0,0,0)');
-          pctx.fillStyle = mask;
-          pctx.fillRect(0, 0, blendW, h);
-
-          ctx.drawImage(patch, half - Math.floor(blendW / 2), 0);
-
-          const tex = new THREE.CanvasTexture(c);
-          tex.encoding = THREE.sRGBEncoding;
-          tex.mapping = THREE.EquirectangularReflectionMapping;
-          tex.needsUpdate = true;
-          if (skyMat.map) skyMat.map.dispose();
-          skyMat.map = tex;
-          skyMat.needsUpdate = true;
-          if (typeof THREE.PMREMGenerator !== 'undefined' && renderer) {
-            try {
-              const pmrem = new THREE.PMREMGenerator(renderer);
-              pmrem.compileEquirectangularShader();
-              const envRT = pmrem.fromEquirectangular(tex);
-              if (scene.environment && scene.environment.dispose) scene.environment.dispose();
-              scene.environment = envRT.texture;
-              pmrem.dispose();
-            } catch (_) {}
-          }
-        } catch (_) {
-          const tex = new THREE.CanvasTexture(skyImg);
-          tex.encoding = THREE.sRGBEncoding;
-          tex.mapping = THREE.EquirectangularReflectionMapping;
-          tex.needsUpdate = true;
-          skyMat.map = tex;
-          skyMat.needsUpdate = true;
-        }
-      };
-      skyImg.src = 'src/assets/images/fiery_heights_skybox_1798502602291.jpg';
+          const pmrem = new THREE.PMREMGenerator(renderer);
+          pmrem.compileCubemapShader();
+          const envRT = pmrem.fromCubemap(skyCubeTex);
+          if (scene.environment && scene.environment.dispose) scene.environment.dispose();
+          scene.environment = envRT.texture;
+          pmrem.dispose();
+        } catch (_) {}
+      }
 
       // Build verified multi-tier Sky-Citadel arena structure
       // Preserves user's outward-popping 4x4 stud texture, all 6 safe server spawn points at Y=0,
@@ -274,332 +329,120 @@
         bannerCoords.push({ x, topY, z, rotY, w, h, hex });
       };
 
-      // --- 1. CENTRAL DUEL COURTYARD (Y = 0, spacious 76x76 deck) ---
-      addBox(0, -1.5, 0, 76, 3.0, 76, PAL.deck, 1, { isDeck: true });
-      addBox(0, -5.0, 0, 62, 4.0, 62, PAL.dark);
-      addBox(0, -10.0, 0, 44, 6.0, 44, PAL.earth);
-      addBox(0, -34.0, 0, 18, 42.0, 18, PAL.dark);
-      // Courtyard corner bastions + glowing braziers (clear sightlines around center spawn!)
-      [[-28, -28], [28, -28], [-28, 28], [28, 28]].forEach(([px, pz], idx) => {
-        addBox(px, -22, pz, 8, 38, 8, PAL.stone);
-        addBox(px * 1.15, 0.8, pz * 1.15, 11, 1.6, 11, PAL.slate);
-        addBox(px * 1.18, 4.4, pz * 1.18, 4.0, 5.6, 4.0, PAL.stone);
-        addBox(px * 1.18, 7.8, pz * 1.18, 4.8, 1.2, 4.8, PAL.crimson);
-        addBrazier(px * 1.18, 8.4, pz * 1.18, idx < 2, 1.05);
+      // =====================================================================
+      // SUNSPIRE KEEP — Brand-New From-Scratch Sky Citadel Arena
+      // All 6 server SPAWN_POINTS sit completely open & safe at exact Y = 0!
+      // =====================================================================
+
+      // --- 1. CENTRAL DUEL COURT (Y = 0, crisp 68x68 stepped obsidian-stone plaza) ---
+      addBox(0, -1.5, 0, 68, 3.0, 68, PAL.deck, 1, { isDeck: true });
+      addBox(0, -5.0, 0, 56, 4.0, 56, PAL.dark);
+      addBox(0, -9.5, 0, 40, 5.0, 40, PAL.earth);
+      addBox(0, -28.0, 0, 14, 34.0, 14, PAL.dark);
+
+      [[-28, -28], [28, -28], [-28, 28], [28, 28]].forEach(([bx, bz], i) => {
+        addBox(bx, -18.0, bz, 8, 30, 8, PAL.stone);
+        addBox(bx, 0.8, bz, 12, 1.6, 12, PAL.slate);
+        addBox(bx, 5.0, bz, 4.2, 6.8, 4.2, PAL.stone);
+        addBox(bx, 9.0, bz, 5.0, 1.2, 5.0, PAL.gold);
+        addBrazier(bx, 9.6, bz, i < 2, 1.1);
       });
-      // Perimeter low curb trims leaving wide open duel edges on all 4 cardinal sides
       [-1, 1].forEach(s => {
-        addBox(s * 36.6, 0.65, 22, 2.8, 1.3, 14, PAL.trim);
-        addBox(s * 36.6, 0.65, -22, 2.8, 1.3, 14, PAL.trim);
-        addBox(22, 0.65, s * 36.6, 14, 1.3, 2.8, PAL.trim);
-        addBox(-22, 0.65, s * 36.6, 14, 1.3, 2.8, PAL.trim);
-      });
-      // Decorative arch ribs under courtyard edges
-      [-1, 1].forEach(s => {
-        addBox(s * 24, -4.5, 34, 4, 5, 4, PAL.stone, 1, { decorOnly: true });
-        addBox(s * 24, -4.5, -34, 4, 5, 4, PAL.stone, 1, { decorOnly: true });
+        addBox(s * 32.8, 0.55, 19, 2.4, 1.1, 10, PAL.trim);
+        addBox(s * 32.8, 0.55, -19, 2.4, 1.1, 10, PAL.trim);
+        addBox(19, 0.55, s * 32.8, 10, 1.1, 2.4, PAL.trim);
+        addBox(-19, 0.55, s * 32.8, 10, 1.1, 2.4, PAL.trim);
       });
 
-      // --- 2. NORTH SKY-GAUNTLET: Disappearing Tile Bridge + Northern Keep (Z = +38 .. +196) ---
-      addBox(0, -1.0, 44.5, 24, 2.0, 13, PAL.stone);        // Z = 38..51 (flush with courtyard!)
-      addBox(-22, -1.0, 46, 12, 2.0, 16, PAL.slate);        // Z = 38..54
-      addBox(22, -1.0, 46, 12, 2.0, 16, PAL.slate);
-      // 3-column × 5-row Disappearing Tile Checkerboard (Z = 62..138, every gap exactly 3.0 studs!)
-      for (let row = 0; row < 5; row++) {
-        const tz = 62 + row * 19;
-        for (let col = -1; col <= 1; col++) {
-          const tx = col * 19;
-          const colHex = ((row + col + 2) % 2 === 0) ? PAL.crimson : PAL.slate;
-          addBox(tx, -0.6, tz, 16, 1.2, 16, colHex, 1, { isDisappear: true });
-        }
-      }
-      // Grand Northern Keep Platform (Z = 148..196 -> 2.0-stud gap from last disappearing tile!)
-      addBox(0, -1.5, 172, 68, 3.0, 48, PAL.deck, 1, { isDeck: true });
-      addBox(0, -6.0, 172, 54, 6.0, 36, PAL.dark);
-      addBox(0, -25.0, 172, 14, 34.0, 14, PAL.earth);
-      // Twin Northern Watchtowers (top decks at Y=34.0, SOUTH face at Z=177.0 COMPLETELY FLUSH — zero overhang!)
-      [-24, 24].forEach(tx => {
-        addBox(tx, 16.0, 184, 14, 32, 14, PAL.stone);        // Y = 0..32, Z = 177..191
-        addBox(tx, 33.0, 184, 16, 2.0, 14, PAL.slate);       // Y = 32..34, Z = 177..191 (flush at 177!)
-        // Open fighting deck crenellations along OUTER north & side edges only (no center wall!)
-        addBox(tx, 35.1, 190.2, 16, 2.2, 1.6, PAL.crimson);
-        addBox(tx + (tx < 0 ? -7.2 : 7.2), 35.1, 184, 1.6, 2.2, 12.4, PAL.trim);
-        addBrazier(tx, 34.0, 189.2, false, 1.0);
-        // Hanging banner on the front upper wall beside ladder (clear of climb shaft!)
-        addBanner(tx + (tx < 0 ? -5.0 : 5.0), 29.0, 176.6, Math.PI, 2.8, 9.0, PAL.crimson);
-        // Verified zero-overhang ladder on South face (Z=176.45, Y=0.0..34.0)
-        addLadder(tx, 176.45, 0.0, 34.0, 'x');
-      });
-      // Elevated North Rampart Bridge flush between Watchtowers (Y=32..34, Z=179..189)
-      addBox(0, 33.0, 184, 34, 2.0, 10, PAL.stone);
-      // High Sunset Arch Crown (generous headroom Y=34..43.5 = 9.5 studs!)
-      [-14, 14].forEach(ax => addBox(ax, 39.5, 184, 3.2, 11, 4.0, PAL.gold));
-      addBox(0, 45.2, 184, 33, 2.8, 5.2, PAL.crimson);
-      addBox(0, 47.2, 184, 14, 1.6, 4.0, PAL.gold);
-      addBanner(0, 44.0, 181.2, Math.PI, 3.8, 6.2, PAL.gold);
-
-      // --- 3. SOUTH WOBBLY CANYON & SOUTHERN SPIRE (Z = -38 .. -144) ---
-      // Center Wobbly Plate chain (gaps: 3.0, 5.0, 5.0 — super crisp at WalkSpeed 16!)
-      addBox(0, -0.6, -50, 18, 1.2, 18, PAL.sand, 1, { isWobbly: true });
-      addBox(0, -0.6, -73, 18, 1.2, 18, PAL.sand, 1, { isWobbly: true });
-      // Safe flanking stone bridges (Z = -39..-85 -> gaps 1.0 & 2.0!)
-      addBox(-24, -0.8, -62, 14, 1.6, 46, PAL.slate);
-      addBox(24, -0.8, -62, 14, 1.6, 46, PAL.slate);
-      // Southern Overlook Terrace (Z = -87..-129, top=0)
-      addBox(0, -1.5, -108, 60, 3.0, 42, PAL.deck, 1, { isDeck: true });
-      addBox(0, -6.5, -108, 44, 7.0, 30, PAL.dark);
-      // Small outer southern duel ledges (flush with terrace edges ±30)
-      addBox(-36, -0.5, -108, 14, 2.0, 14, PAL.crimson);
-      addBox(36, -0.5, -108, 14, 2.0, 14, PAL.crimson);
-      addBrazier(-36, 0.5, -113, false, 0.85);
-      addBrazier(36, 0.5, -113, false, 0.85);
-      // Stepped Southern Shrine Dais (top=3.0, X=-14..14, Z=-108..-128)
-      addBox(0, 1.5, -118, 28, 3.0, 20, PAL.stone);
-      // Tall Southern Spire (EAST face at X=7.0 COMPLETELY FLUSH & clear of North skybeam!)
-      addBox(0, 17.5, -124, 14, 29, 14, PAL.stone);          // Y=3..32, X=-7..7, Z=-131..-117
-      addBox(0, 33.0, -124, 14, 2.0, 14, PAL.slate);         // Y=32..34, flush on all 4 sides!
-      addBox(0, 35.1, -130.2, 14, 2.2, 1.6, PAL.gold);       // back parapet only
-      addBrazier(-5.2, 34.0, -129.5, true, 0.9);
-      addBrazier(5.2, 34.0, -129.5, false, 0.9);
-      addBanner(0, 28.0, -131.3, Math.PI, 3.4, 9.5, PAL.crimson);
-      // Verified zero-overhang ladder on East face (X=7.55, Z=-124, Y=3.0..34.0 right off the dais!)
-      addLadder(7.55, -124, 3.0, 34.0, 'z');
-
-      // --- 4. EAST HIGH CITADEL WING & STAIRCASE (X = +38 .. +134) ---
-      // Smooth wide ascending grand staircase from Courtyard (X=38, Y=0) to East Deck (X=84, Y=16)
-      for (let i = 0; i < 5; i++) {
-        addBox(44 + i * 9, 1.6 + i * 3.2 - 1.5, 0, 10.0, 3.0, 16, i % 2 === 0 ? PAL.stone : PAL.trim);
-      }
-      // Subtle low stair flank stone borders (decorOnly so nothing catches feet)
-      addBox(62, 7.6, -8.5, 48, 2.0, 1.0, PAL.gold, 1, { decorOnly: true });
-      addBox(62, 7.6, 8.5, 48, 2.0, 1.0, PAL.gold, 1, { decorOnly: true });
-      // Eastern Battlement Deck (X = 84..132, Z = -31..31, top=16)
-      addBox(108, 14.5, 0, 48, 3.0, 62, PAL.deck, 1, { isDeck: true });
-      addBox(108, 7.0, 0, 36, 12.0, 46, PAL.dark);
-      addBox(108, -18.0, 0, 12, 38.0, 12, PAL.earth);
-      // Tall Crimson Battlement Columns + Glowing Braziers
-      [[-18, -24], [-18, 24], [18, -24], [18, 24]].forEach(([dx, dz], i) => {
-        addBox(108 + dx, 23.5, dz, 5.2, 15.0, 5.2, PAL.crimson);
-        addBox(108 + dx, 31.6, dz, 6.6, 1.2, 6.6, PAL.gold);
-        addBrazier(108 + dx, 32.2, dz, i === 0, 1.0);
-      });
-      // East Tower (SOUTH face at Z=7.0 COMPLETELY FLUSH & clear of West skybeam!)
-      addBox(120, 24.0, 0, 14, 16, 14, PAL.slate);           // X=113..127, Z=-7..7, Y=16..32
-      addBox(120, 33.0, 0, 16, 2.0, 14, PAL.stone);          // Y=32..34, flush at Z=7!
-      addBox(127.2, 35.1, 0, 1.6, 2.2, 14, PAL.crimson);     // back parapet only
-      addBanner(128.3, 30.0, 0, Math.PI / 2, 3.6, 10.0, PAL.crimson);
-      // Verified zero-overhang ladder on South face (X=120, Z=7.55, Y=16.0..34.0 right off East Deck!)
-      addLadder(120, 7.55, 16.0, 34.0, 'x');
-      // Verified Flanking East Wobbly-Plate Route (0 -> 4 -> 8 -> 12 -> 16, gaps <= 2.0 studs!)
-      [-30, 30].forEach(rz => {
-        addBox(45, 3.0, rz, 14, 2.0, 14, PAL.stone);                        // X=38..52 (0 gap!), top=4.0
-        addBox(61, 7.4, rz, 14, 1.2, 14, PAL.sand, 1, { isWobbly: true });  // X=54..68 (2.0 gap!), top=8.0
-        addBox(77, 11.0, rz, 14, 2.0, 14, PAL.stone);                       // X=70..84 (2.0 gap!), top=12.0
-      });
-
-      // --- 5. WEST GLASS SKYWALK & FLOATING ARCHIPELAGO (X = -38 .. -128) ---
-      addBox(-58, 0.2, 0, 42, 1.2, 12, PAL.glass, 0.56);                    // X=-79..-37, top=0.8
-      // Underside structural arch braces & subtle glass edge trims
-      addBox(-58, 1.0, 6.1, 40, 0.65, 0.85, PAL.gold, 1, { decorOnly: true });
-      addBox(-58, 1.0, -6.1, 40, 0.65, 0.85, PAL.gold, 1, { decorOnly: true });
-      [-48, -68].forEach(bx => addBox(bx, -2.2, 0, 2.4, 3.6, 10, PAL.iron, 1, { decorOnly: true }));
-      // Floating Western Courtyard (X=-122..-78, Z=-22..22, top=4.0)
-      addBox(-100, 2.5, 0, 44, 3.0, 44, PAL.deck, 1, { isDeck: true });
-      addBox(-100, -4.0, 0, 30, 10.0, 30, PAL.dark);
-      // Verified Western Ascending Monolith Islands (all <= 4.0Δy, <= 2.0 gap!)
-      addBox(-78, 6.2, 26, 14, 2.0, 14, PAL.stone);          // overlaps courtyard, top=7.2
-      addBox(-98, 9.6, 36, 18, 2.4, 18, PAL.slate);          // gap <= 1.0, top=10.8
-      addBox(-114, 13.0, 24, 14, 2.0, 14, PAL.stone);        // gap <= 1.0, top=14.0
-      addBox(-78, 6.2, -26, 14, 2.0, 14, PAL.stone);         // overlaps courtyard, top=7.2
-      addBox(-100, 10.2, -34, 20, 2.4, 18, PAL.crimson);     // gap <= 1.0, top=11.4
-      addBrazier(-100, 11.4, -40, true, 0.9);
-      addBrazier(-98, 10.8, 42, false, 0.9);
-      // West Peak Tower (SOUTH face at Z=7.0 COMPLETELY FLUSH & clear of East skybeam!)
-      addBox(-116, 18.0, 0, 14, 28, 14, PAL.stone);          // X=-123..-109, Z=-7..7, Y=4..32
-      addBox(-116, 33.0, 0, 16, 2.0, 14, PAL.slate);         // Y=32..34, flush at Z=7!
-      addBox(-123.2, 35.1, 0, 1.6, 2.2, 14, PAL.gold);       // back parapet only
-      addBanner(-124.3, 30.0, 0, -Math.PI / 2, 3.6, 10.0, PAL.gold);
-      // Verified zero-overhang ladder on South face (X=-116, Z=7.55, Y=4.0..34.0 right off West Courtyard!)
-      addLadder(-116, 7.55, 4.0, 34.0, 'x');
-
-      // --- 6. HIGH SKY-BRIDGES CROSSING THE ENTIRE ARENA FLUSH AT TOP Y = 34.0 ---
-      // East-West daring narrow duel beam linking West Tower (-109) <-> East Tower (+113)
-      addBox(2, 33.2, 0, 224, 1.6, 8, PAL.stone);            // X=-110..+114, top=34.0
-      // Central Sky Ring Platform right above the courtyard (top=34.0)
-      addBox(0, 33.0, 0, 24, 2.0, 24, PAL.crimson);
-      addBox(0, 34.15, 0, 10, 0.3, 10, PAL.gold, 1, { decorOnly: true });
-      [[-10, -10], [10, -10], [-10, 10], [10, 10]].forEach(([bx, bz]) => addBrazier(bx, 34.0, bz, false, 0.72));
-      // North-South beam linking North Rampart (Z=179) <-> Center Sky Ring <-> Southern Spire (Z=-117) flush!
-      addBox(0, 33.2, 95.5, 8, 1.6, 169, PAL.slate);         // Z=11..180, top=34.0
-      addBox(0, 33.2, -64.5, 8, 1.6, 107, PAL.slate);        // Z=-118..-11, top=34.0
-
-      // --- 7. EXPANDED MULTI-LOOP ARENA ZONES (3+ routes, clear landmarks, fair jumps) ---
-      // 7A. FAR EAST: SKY COLOSSEUM / SUNSPIRE TERRACE (X = 166..226, Z = -30..30, top = 12)
-      // Broad stepped arch bridge descending from East Deck (X=132, Y=16 -> X=166, Y=12)
-      addBox(140, 14.5, 0, 18, 2.0, 16, PAL.stone);           // X=131..149, top=15.5
-      addBox(157, 12.6, 0, 18, 2.0, 16, PAL.trim);            // X=148..166, top=13.6
-      // Flanking stepping-stone skywalk links (N/S loops around the bridge)
-      [-28, 28].forEach(rz => {
-        addBox(140, 13.5, rz, 12, 2.0, 10, PAL.slate);
-        addBox(156, 11.5, rz, 12, 1.4, 10, PAL.sand, 1, { isWobbly: true });
-      });
-      // Main Colosseum Deck (top = 12.0)
-      addBox(196, 10.5, 0, 60, 3.0, 60, PAL.deck, 1, { isDeck: true });
-      addBox(196, 4.0, 0, 44, 10.0, 44, PAL.dark);
-      addBox(196, -18.0, 0, 16, 36.0, 16, PAL.earth);
-      // Colonnade of 8 rim pillars with emissive braziers
-      [
-        [170, -24], [170, 24], [222, -24], [222, 24],
-        [196, -26], [196, 26], [172, 0], [220, 0]
-      ].forEach(([px, pz], idx) => {
-        if (idx >= 6) return; // keep center sightlines open!
-        addBox(px, 19.0, pz, 4.2, 14.0, 4.2, PAL.trim);
-        addBox(px, 26.6, pz, 5.4, 1.2, 5.4, PAL.gold);
-        addBrazier(px, 27.2, pz, idx < 2, 0.95);
-      });
-      // Easter Egg #1: Sunspire Sundial & Obelisk Ring (196, 12, 0)
-      addBox(196, 12.3, 0, 18, 0.6, 18, PAL.gold, 1, { decorOnly: true });
-      addBox(196, 12.7, 0, 11, 0.6, 11, PAL.stone, 1, { decorOnly: true });
-      addBox(196, 22.0, 0, 3.0, 18.0, 3.0, PAL.slate);
-      addBox(196, 32.0, 0, 2.0, 3.6, 2.0, PAL.gold);
-      [[196, -8], [196, 8], [188, 0], [204, 0]].forEach(([rx, rz]) => {
-        addBox(rx, 14.8, rz, 1.8, 5.0, 1.8, PAL.crimson, 1, { decorOnly: true });
-      });
-
-      // 7B. FAR EAST OFF-DECK: FLOATING CHESSBOARD ISLAND (Easter Egg #2)
-      addBox(231, 13.5, -14, 10, 1.6, 10, PAL.stone);        // step 1 from X=226, Y=12
-      addBox(239, 16.5, -16, 10, 1.6, 10, PAL.trim);         // step 2
-      addBox(254, 19.0, -18, 24, 2.0, 24, PAL.dark, 1, { isDeck: true }); // top = 20.0
-      // Instanced chessboard tiles (36 tiles -> 2 draw calls)
-      {
-        const tileGeo = new THREE.BoxGeometry(4, 0.24, 4);
-        const lightMat = new THREE.MeshPhysicalMaterial({ color: 0xd6d3d1, roughness: 0.28, metalness: 0.08, clearcoat: 0.58, clearcoatRoughness: 0.16 });
-        const darkMat  = new THREE.MeshPhysicalMaterial({ color: 0x1f1d1b, roughness: 0.22, metalness: 0.18, clearcoat: 0.72, clearcoatRoughness: 0.12 });
-        const lightIM = new THREE.InstancedMesh(tileGeo, lightMat, 18);
-        const darkIM  = new THREE.InstancedMesh(tileGeo, darkMat, 18);
-        const dummy = new THREE.Object3D();
-        let li = 0, di = 0;
-        for (let cx = 0; cx < 6; cx++) {
-          for (let cz = 0; cz < 6; cz++) {
-            dummy.position.set(244 + cx * 4, 20.12, -28 + cz * 4);
-            dummy.updateMatrix();
-            if ((cx + cz) % 2 === 0) lightIM.setMatrixAt(li++, dummy.matrix);
-            else darkIM.setMatrixAt(di++, dummy.matrix);
-          }
-        }
-        lightIM.instanceMatrix.needsUpdate = true;
-        darkIM.instanceMatrix.needsUpdate = true;
-        lightIM.matrixAutoUpdate = false; lightIM.updateMatrix();
-        darkIM.matrixAutoUpdate = false; darkIM.updateMatrix();
-        scene.add(lightIM, darkIM);
-      }
-
-      // 7C. FAR WEST: ASHEN WATCHTOWER & RUINED AQUEDUCT (X = -222..-166, Z = -28..28, top = 8)
-      // Ruined Aqueduct bridge from West Courtyard (X=-122, Y=4 -> X=-166, Y=8)
-      addBox(-136, 4.8, 0, 28, 2.0, 12, PAL.stone);          // top = 5.8
-      addBox(-158, 6.8, 0, 18, 2.0, 12, PAL.trim);           // top = 7.8
-      [-136, -154].forEach(ax => {
-        addBox(ax, -10.0, 0, 4.0, 28.0, 10.0, PAL.dark, 1, { decorOnly: true });
-      });
-      // Flanking stepping stones
-      [-26, 26].forEach(rz => {
-        addBox(-138, 5.4, rz, 12, 1.6, 10, PAL.slate);
-        addBox(-156, 7.0, rz, 12, 1.4, 10, PAL.sand, 1, { isWobbly: true });
-      });
-      // Ashen Plaza (top = 8.0)
-      addBox(-194, 6.5, 0, 56, 3.0, 56, PAL.deck, 1, { isDeck: true });
-      addBox(-194, -1.0, 0, 40, 12.0, 40, PAL.dark);
-      addBox(-194, -20.0, 0, 14, 30.0, 14, PAL.earth);
-      [[-216, -22], [-216, 22], [-172, -22], [-172, 22]].forEach(([bx, bz], i) => {
-        addBrazier(bx, 8.0, bz, i === 0, 1.0);
-      });
-      // Tall Ashen Watchtower (East face at X=-194 flush with ladder!)
-      addBox(-201, 24.0, 0, 14, 32, 14, PAL.stone);          // Y=8..40, X=-208..-194
-      addBox(-201, 41.0, 0, 14, 2.0, 14, PAL.slate);         // Y=40..42, flush!
-      addBox(-207.2, 43.1, 0, 1.6, 2.2, 14, PAL.gold);       // back parapet only
-      addBanner(-208.3, 38.0, 0, -Math.PI / 2, 3.4, 10.0, PAL.gold);
-      addLadder(-193.45, 0, 8.0, 42.0, 'z');
-
-      // 7D. FAR NORTH-EAST: FLOATING EMBER ISLES (loop linking East Deck <-> North Keep)
-      // Route from East Deck (108, 16, 31) -> Ember Isles (130, 22, 172)
-      addBox(112, 16.0, 48, 14, 2.0, 14, PAL.stone);
-      addBox(118, 17.5, 72, 14, 1.4, 14, PAL.sand, 1, { isWobbly: true });
-      addBox(122, 19.0, 96, 16, 2.0, 16, PAL.slate);
-      addBox(126, 20.5, 122, 14, 1.4, 14, PAL.crimson, 1, { isDisappear: true });
-      // Main Ember Isle Plaza (X=98..162, Z=144..198, top=22)
-      addBox(130, 20.5, 172, 64, 3.0, 54, PAL.deck, 1, { isDeck: true });
-      addBox(130, 12.0, 172, 42, 14.0, 36, PAL.dark);
-      addBrazier(106, 22.0, 152, true, 1.0);
-      addBrazier(154, 22.0, 152, false, 1.0);
-      addBrazier(106, 22.0, 192, false, 1.0);
-      addBrazier(154, 22.0, 192, false, 1.0);
-      // Disappearing shortcut bridge linking Northern Keep (X=34, Y=0) -> Ember Isles (X=98, Y=22)
-      for (let i = 0; i < 4; i++) {
-        addBox(46 + i * 14, 3.5 + i * 5.0, 172, 11, 1.3, 12, i % 2 === 0 ? PAL.crimson : PAL.slate, 1, { isDisappear: true });
-      }
-      // Elevated Sky-Lantern Shrine archway (Easter Egg #4 base)
-      addBox(130, 27.5, 184, 3.0, 11.0, 3.0, PAL.crimson);
-      addBox(130, 27.5, 160, 3.0, 11.0, 3.0, PAL.crimson);
-      addBox(130, 33.8, 172, 4.2, 2.2, 30.0, PAL.gold);
-
-      // 7E. FAR NORTH-WEST: CLOUD SANCTUARY (loop linking West Courtyard <-> North Keep)
-      addBox(-108, 6.0, 56, 14, 2.0, 14, PAL.glass, 0.62);
-      addBox(-114, 10.0, 80, 14, 2.0, 14, PAL.slate);
-      addBox(-120, 14.0, 104, 14, 2.0, 14, PAL.glass, 0.62);
-      addBox(-126, 18.0, 128, 16, 2.0, 16, PAL.stone);
-      // Main Cloud Sanctuary Deck (X=-162..-98, Z=144..198, top=22)
-      addBox(-130, 20.5, 172, 64, 3.0, 54, PAL.trim, 1, { isDeck: true });
-      addBox(-130, 13.0, 172, 44, 12.0, 38, PAL.slate);
-      addBrazier(-154, 22.0, 152, false, 0.95);
-      addBrazier(-106, 22.0, 152, true, 0.95);
-      addBrazier(-154, 22.0, 192, false, 0.95);
-      addBrazier(-106, 22.0, 192, false, 0.95);
-      // Stepping-stone skywalk linking Northern Keep (X=-34, Y=0) -> Cloud Sanctuary (X=-98, Y=22)
-      for (let i = 0; i < 4; i++) {
-        addBox(-46 - i * 14, 3.5 + i * 5.0, 172, 11, 1.4, 12, i % 2 === 0 ? PAL.stone : PAL.glass, i % 2 === 0 ? 1 : 0.65);
-      }
-
-      // 7F. FAR SOUTH: GATEHOUSE OVERLOOK (X = -42..42, Z = -208..-154, top = 10)
-      // Twin flanking staircases from Southern Overlook (Z=-129, Y=0) to Gatehouse (Z=-154, Y=10)
-      [-26, 26].forEach(sx => {
+      // --- 2. NORTH: SUNSPIRE BASTION (Z = +34 .. +106, rises to Y = 12) ---
+      addBox(0, -1.0, 45, 18, 2.0, 22, PAL.stone);
+      addBox(0, 1.0, 56, 18, 2.0, 6, PAL.trim);
+      [-10, 10].forEach(sx => {
         for (let i = 0; i < 4; i++) {
-          addBox(sx, 1.2 + i * 2.5, -135 - i * 6.5, 11, 2.4, 8, i % 2 === 0 ? PAL.stone : PAL.trim);
+          addBox(sx, 2.5 + i * 2.5, 59 + i * 5.0, 8, 2.2, 6, i % 2 === 0 ? PAL.stone : PAL.trim);
         }
       });
-      // Center narrow duel beam bridging across the chasm
-      addBox(0, 9.2, -142.5, 6, 1.6, 28, PAL.slate);
-      // Main Gatehouse Overlook Deck (top = 10.0)
-      addBox(0, 8.5, -182, 84, 3.0, 56, PAL.deck, 1, { isDeck: true });
-      addBox(0, 1.0, -182, 64, 12.0, 42, PAL.dark);
-      // Twin Gatehouse Pylons framing the southern horizon
-      [-18, 18].forEach(gx => {
-        addBox(gx, 22.0, -172, 8, 24, 8, PAL.stone);
-        addBox(gx, 34.8, -172, 10, 1.6, 10, PAL.gold);
-        addBrazier(gx, 35.6, -172, true, 1.15);
+      addBox(0, 10.5, 84, 52, 3.0, 36, PAL.deck, 1, { isDeck: true });
+      addBox(0, 2.0, 84, 40, 14.0, 24, PAL.dark);
+      [-14, 14].forEach(px => {
+        addBox(px, 24.0, 96, 6.5, 24, 6.5, PAL.stone);
+        addBox(px, 36.8, 96, 8.2, 1.6, 8.2, PAL.gold);
+        addBrazier(px, 37.6, 96, true, 1.2);
       });
-      addBox(0, 31.0, -172, 30, 3.2, 6, PAL.crimson);
-      addBanner(0, 29.4, -168.5, Math.PI, 4.2, 8.2, PAL.gold);
+      addBox(0, 33.5, 96, 30, 3.2, 5.2, PAL.crimson);
+      addBox(0, 36.0, 96, 14, 2.0, 4.0, PAL.gold);
+      addBanner(-14, 28.0, 92.2, 0, 3.6, 9.5, PAL.crimson);
+      addBanner(14, 28.0, 92.2, 0, 3.6, 9.5, PAL.crimson);
 
-      // 7G. DEEP FLANKING ROUTE: UNDER-CITADEL CATWALK (Y = -22, runs under courtyard!)
-      addBox(0, -23.0, 32, 14, 2.0, 212, PAL.dark, 1, { isDeck: true }); // Z = -74..138, top = -22
-      // Wider central shrine room beneath courtyard spawn
-      addBox(0, -23.0, 0, 34, 2.0, 34, PAL.stone, 1, { isDeck: true });
-      // Side landing tabs & verified flush ladders up to South Courtyard and North Keep
-      addBox(-20, -23.0, -34, 16, 2.0, 14, PAL.slate);
-      addLadder(-24, -37.55, -22.0, 0.0, 'x');
-      addBox(20, -23.0, 144, 16, 2.0, 14, PAL.slate);
-      addLadder(24, 147.45, -22.0, 0.0, 'x');
+      // --- 3. SOUTH: EMBER GATEHOUSE (Z = -34 .. -104, rises to Y = 8) ---
+      addBox(0, -0.8, -48, 5.5, 1.6, 28, PAL.slate);
+      [-18, 18].forEach(sx => {
+        for (let i = 0; i < 3; i++) {
+          addBox(sx, 0.8 + i * 2.4, -40 - i * 8.0, 9, 2.0, 9, i % 2 === 0 ? PAL.stone : PAL.trim);
+        }
+      });
+      addBox(0, 6.5, -84, 56, 3.0, 40, PAL.deck, 1, { isDeck: true });
+      addBox(0, -1.5, -84, 42, 13.0, 28, PAL.dark);
+      [-16, 16].forEach(gx => {
+        addBox(gx, 16.0, -96, 6, 16, 6, PAL.stone);
+        addBox(gx, 24.8, -96, 7.6, 1.4, 7.6, PAL.gold);
+        addBrazier(gx, 25.5, -96, false, 1.05);
+      });
+      addBox(0, 22.0, -96, 28, 2.8, 4.6, PAL.crimson);
+      addBanner(0, 20.6, -93.0, Math.PI, 4.0, 8.4, PAL.gold);
 
-      // --- 8. DISTANT FLOATING CITADEL MONOLITHS (framing the expanded skyline) ---
+      // --- 4. EAST: GRAVITY TERRACE (X = +34 .. +104, Y = 4) ---
+      addBox(46, 0.2, 0, 24, 2.0, 14, PAL.stone);
+      addBox(56, 2.2, 0, 8, 2.0, 14, PAL.trim);
+      addBox(80, 2.5, 0, 44, 3.0, 48, PAL.deck, 1, { isDeck: true });
+      addBox(80, -4.5, 0, 32, 11.0, 36, PAL.dark);
+      [[94, -14], [94, 14]].forEach(([px, pz]) => {
+        addBox(px, 8.5, pz, 5, 9, 5, PAL.stone);
+        addBox(px, 13.6, pz, 6.2, 1.2, 6.2, PAL.gold);
+        addBrazier(px, 14.2, pz, false, 0.95);
+      });
+
+      // --- 5. WEST: TWIN-RING FOUNDRY (X = -34 .. -104, Y = 4) ---
+      for (let i = 0; i < 3; i++) {
+        addBox(-40 - i * 8.0, 0.5 + i * 0.9, 0, 7.2, 1.6, 10, PAL.crimson, 0.92, { isDisappear: true });
+      }
+      addBox(-48, 1.5, -14, 10, 1.2, 10, PAL.gold, 1, { isWobbly: true });
+      addBox(-80, 2.5, 0, 44, 3.0, 48, PAL.deck, 1, { isDeck: true });
+      addBox(-80, -4.5, 0, 32, 11.0, 36, PAL.dark);
+      [[-94, -14], [-94, 14]].forEach(([px, pz]) => {
+        addBox(px, 8.5, pz, 5, 9, 5, PAL.stone);
+        addBox(px, 13.6, pz, 6.2, 1.2, 6.2, PAL.gold);
+        addBrazier(px, 14.2, pz, false, 0.95);
+      });
+
+      // --- 6. FOUR CORNER SKY-ISLANDS & LOOPING SKYWALKS (NE, NW, SE, SW) ---
       [
-        [-140, -22, -165, 16, 36, 16, PAL.dark],
-        [152, -26, -172, 18, 40, 18, PAL.earth],
-        [-255, 6, 98, 18, 48, 18, PAL.stone],
-        [262, 10, 96, 18, 46, 18, PAL.dark],
-        [-248, -18, -110, 20, 42, 20, PAL.earth],
-        [258, -16, -128, 22, 44, 22, PAL.stone],
-        [0, -36, 286, 32, 64, 20, PAL.dark],
-        [0, -34, -278, 28, 58, 20, PAL.earth]
+        { x:  62, y:  9, z:  62 },
+        { x: -62, y:  9, z:  62 },
+        { x:  62, y:  7, z: -62 },
+        { x: -62, y:  7, z: -62 }
+      ].forEach(is => {
+        addBox(is.x, is.y - 1.2, is.z, 22, 2.4, 22, PAL.stone);
+        addBox(is.x, is.y - 4.4, is.z, 14, 4.0, 14, PAL.dark);
+        addBox(is.x, is.y + 0.3, is.z, 6, 0.6, 6, PAL.gold, 1, { decorOnly: true });
+        const sx = is.x > 0 ? 1 : -1;
+        addBox(sx * 72, (is.y + 4) * 0.5 - 0.5, is.z * 0.62, 10, 1.2, 14, PAL.glass, 0.62);
+      });
+
+      // --- 7. UNDER-COURT CATWALK (Y = -16, flanking route with flush ladders back up to Y = 0) ---
+      addBox(0, -17.0, 0, 12, 2.0, 82, PAL.dark, 1, { isDeck: true });
+      addBox(0, -17.0, 0, 30, 2.0, 24, PAL.stone, 1, { isDeck: true });
+      addLadder(0, 34.45, -16.0, 0.0, 'x');
+      addLadder(0, -34.45, -16.0, 0.0, 'x');
+
+      // --- 8. DISTANT FLOATING CITADEL MONOLITHS (clean architectural horizon silhouettes) ---
+      [
+        [-138, -14, -142, 16, 40, 16, PAL.dark],
+        [ 144, -18, -138, 18, 44, 18, PAL.earth],
+        [-152,   4,  118, 18, 52, 18, PAL.stone],
+        [ 156,   8,  122, 18, 48, 18, PAL.dark],
+        [   0, -28,  196, 30, 62, 18, PAL.dark],
+        [   0, -26, -192, 28, 58, 18, PAL.earth]
       ].forEach(([x, y, z, w, h, d, col]) => addBox(x, y, z, w, h, d, col, 1, { decorOnly: true }));
 
       // Instantiate meshes & physics platforms from original block list
@@ -1062,9 +905,9 @@
 
       // --- ARENA POWER-UP PEDESTALS (draws fights across expanded outer islands) ---
       const pickupDefs = [
-        { type: 'speed', label: 'Speed Coil', color: 0x38bdf8, x: -78, y: 0.0, z: 32, respawn: 24, dur: 10 },
-        { type: 'jump',  label: 'Gravity Coil', color: 0x22d3ee, x: 78,  y: 0.0, z: 32, respawn: 24, dur: 12 },
-        { type: 'ghost', label: 'Ghost Blade',  color: 0xa855f7, x: 0,   y: 10.0, z: -182, respawn: 30, dur: 8 }
+        { type: 'speed', label: 'Speed Coil', color: 0x38bdf8, x: -78, y: 4.0, z: 0, respawn: 24, dur: 10 },
+        { type: 'jump',  label: 'Gravity Coil', color: 0x22d3ee, x: 78,  y: 4.0, z: 0, respawn: 24, dur: 12 },
+        { type: 'ghost', label: 'Ghost Blade',  color: 0xa855f7, x: 0,   y: 8.0, z: -88, respawn: 30, dur: 8 }
       ];
       pickupDefs.forEach((pd, i) => {
         const g = new THREE.Group();
@@ -1516,13 +1359,26 @@
         player.buffJumpMult = _pNow < activeBuffs.jumpUntil ? 1.38 : 1.0;
         if (typeof playerRig !== 'undefined' && playerRig && playerRig.root) {
           const isGhost = _pNow < activeBuffs.ghostUntil;
-          if (player._wasGhostBuff !== isGhost) {
+          if (Boolean(player._wasGhostBuff) !== isGhost) {
             player._wasGhostBuff = isGhost;
             playerRig.root.traverse(obj => {
-              if (obj.isMesh && obj.material && !obj.material.isShaderMaterial) {
-                obj.material.transparent = isGhost || obj.material.opacity < 1;
-                obj.material.opacity = isGhost ? 0.32 : 1.0;
-              }
+              if (!obj.isMesh || !obj.material || obj.material.isShaderMaterial) return;
+              const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+              mats.forEach(mat => {
+                if (!mat || mat.isShaderMaterial) return;
+                if (mat.userData._origTrans === undefined) {
+                  mat.userData._origTrans = Boolean(mat.transparent);
+                  mat.userData._origOpacity = mat.opacity !== undefined ? mat.opacity : 1.0;
+                }
+                if (isGhost) {
+                  mat.transparent = true;
+                  mat.opacity = Math.min(mat.userData._origOpacity, 0.32);
+                } else {
+                  mat.transparent = mat.userData._origTrans;
+                  mat.opacity = mat.userData._origOpacity;
+                }
+                mat.needsUpdate = true;
+              });
             });
           }
         }

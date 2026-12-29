@@ -124,6 +124,20 @@
     function applyGraphicsQuality(q, silent) {
       const mode = (q === 'fast' || q === 'balanced' || q === 'high') ? q : 'balanced';
       gfxQuality = mode;
+      const mtb = document.getElementById('musicToggleBtn');
+      if (mtb && typeof MusicEngine !== 'undefined') {
+        const syncMusicBtn = () => {
+          mtb.textContent = MusicEngine.enabled ? 'On' : 'Off';
+          mtb.classList.toggle('active', MusicEngine.enabled);
+        };
+        syncMusicBtn();
+        mtb.addEventListener('click', () => {
+          if (typeof AudioFX !== 'undefined' && AudioFX.unlock) AudioFX.unlock();
+          MusicEngine.setEnabled(!MusicEngine.enabled);
+          syncMusicBtn();
+          if (typeof showToast === 'function') showToast('Music: ' + (MusicEngine.enabled ? 'On' : 'Off'));
+        });
+      }
       const gqb = document.getElementById('gfxQualityBtn');
       const labels = { fast: 'Fast', balanced: 'Balanced', high: 'High' };
       if (gqb) {
@@ -1413,6 +1427,7 @@
         document.body.classList.remove('menu-open');
         if (startMenuEl) startMenuEl.classList.add('dismissed');
         if (typeof AudioFX !== 'undefined' && AudioFX.unlock) AudioFX.unlock();
+        if (typeof MusicEngine !== 'undefined') { MusicEngine.start(); MusicEngine.syncVolume(); }
         if (typeof AudioFX !== 'undefined' && AudioFX.playClick) AudioFX.playClick();
       };
       if (startPlayBtn) startPlayBtn.addEventListener('click', enterGame);

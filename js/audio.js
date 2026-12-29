@@ -84,6 +84,7 @@
 
       setMuted(m) {
         this.muted = m;
+        if (typeof MusicEngine !== 'undefined' && MusicEngine.syncVolume) MusicEngine.syncVolume();
         if (m) {
           this.setFootsteps(false, false);
           this.setClimbing(false);
