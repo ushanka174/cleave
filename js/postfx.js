@@ -1,9 +1,4 @@
-// Zero-CDN Post-Processing: Crisp 1.0x Emissive Bloom + Camera Motion Blur + ACES Color Grading
-// Motion blur follows real-time game guidelines:
-//  - Velocity dead-zone (zero blur when idle/walking slowly)
-//  - Max blur clamp (no nauseating smear on fast flicks)
-//  - Subtle radial center-sharp falloff so fighter & crosshair stay crisp
-//  - Frame-rate normalized shutter speed + fragment shader early-out for max FPS
+// Zero-CDN Post-Processing: Crisp 1.0x Native Emissive Bloom + ACES Color Grading + Vignette
 (function () {
   'use strict';
 
@@ -47,12 +42,10 @@
     }
   `;
 
-  // Composite: Early-Out Camera Motion Blur + Bloom + Sunset ACES Color Grading + Vignette
+  // Composite: Crisp 1.0x Scene + Bloom + Sunset ACES Color Grading + Vignette
   const COMPOSITE_FRAG = `
     uniform sampler2D tScene;
     uniform sampler2D tBloom;
-    uniform vec2 uVelocity;
-    uniform float uForwardSpeed;
     uniform float bloomStrength;
     uniform float saturation;
     uniform float contrast;
@@ -65,33 +58,10 @@
     }
 
     void main() {
-      vec2 toEdge = vUv - 0.5;
-      float edgeDist = length(toEdge);
-      // Center-sharp mask: fighter & crosshair stay razor-sharp, peripheral motion streaks naturally
-      float peripheral = smoothstep(0.16, 0.72, edgeDist);
-
-      // Combine lateral camera-pan blur with gentle radial speed blur during lunges/sprints
-      vec2 blurVec = uVelocity * mix(0.28, 1.0, peripheral) + toEdge * (uForwardSpeed * peripheral);
-      float blurLen = length(blurVec);
-
-      vec3 sceneCol;
-      if (blurLen < 0.0018) {
-        // Early-out: 1 texture fetch when camera is still or moving slowly
-        sceneCol = texture2D(tScene, vUv).rgb;
-      } else {
-        // Fast 5-tap bilinear-weighted shutter gather (smooth & ~30% less GPU fill-rate!)
-        vec2 stepUv = blurVec * 0.28;
-        sceneCol = texture2D(tScene, vUv).rgb * 0.30;
-        sceneCol += texture2D(tScene, clamp(vUv + stepUv, 0.001, 0.999)).rgb * 0.20;
-        sceneCol += texture2D(tScene, clamp(vUv - stepUv, 0.001, 0.999)).rgb * 0.20;
-        sceneCol += texture2D(tScene, clamp(vUv + stepUv * 2.0, 0.001, 0.999)).rgb * 0.15;
-        sceneCol += texture2D(tScene, clamp(vUv - stepUv * 2.0, 0.001, 0.999)).rgb * 0.15;
-      }
-
+      vec3 sceneCol = texture2D(tScene, vUv).rgb;
       vec3 bloomCol = texture2D(tBloom, vUv).rgb;
       vec3 col = sceneCol + bloomCol * bloomStrength;
 
-      // Subtle exposure trim + filmic curve
       col *= exposure;
       col = acesFilm(col);
 
@@ -108,6 +78,7 @@
       col = clamp(col, 0.0, 1.0);
 
       // Soft cinematic vignette
+      vec2 toEdge = vUv - 0.5;
       float vig = 1.0 - dot(toEdge, toEdge) * vignette;
       col *= clamp(vig, 0.72, 1.0);
 
@@ -132,11 +103,6 @@
     compMat: null,
     width: 0,
     height: 0,
-    _prevYaw: null,
-    _prevPitch: null,
-    _velX: 0,
-    _velY: 0,
-    _fwdSpeed: 0,
 
     init(renderer, w, h) {
       this.renderer = renderer;
@@ -169,8 +135,6 @@
           uniforms: {
             tScene: { value: null },
             tBloom: { value: null },
-            uVelocity: { value: new THREE.Vector2(0, 0) },
-            uForwardSpeed: { value: 0 },
             bloomStrength: { value: 0.42 },
             saturation: { value: 1.12 },
             contrast: { value: 1.06 },
@@ -192,7 +156,6 @@
     resize(w, h) {
       if (!this.renderer) return;
       const dpr = this.renderer.getPixelRatio ? this.renderer.getPixelRatio() : 1;
-      // Full crisp 1.0x native drawing-buffer resolution (no downscaling!)
       const rw = Math.max(64, Math.floor(w * dpr));
       const rh = Math.max(64, Math.floor(h * dpr));
       if (rw === this.width && rh === this.height && this.sceneRT) return;
@@ -230,52 +193,6 @@
       this._bh = bh;
     },
 
-    // Update camera-velocity & sprint/lunge radial motion blur smoothly and frame-rate independently
-    updateMotionBlur(dt) {
-      if (!this.ready || typeof camState === 'undefined') return;
-      const safeDt = Math.max(0.004, Math.min(0.08, dt || 0.016));
-      if (this._prevYaw === null) {
-        this._prevYaw = camState.yaw;
-        this._prevPitch = camState.pitch;
-      }
-      // Shortest wrapped angular delta for yaw
-      let dYaw = camState.yaw - this._prevYaw;
-      while (dYaw > Math.PI) dYaw -= Math.PI * 2;
-      while (dYaw < -Math.PI) dYaw += Math.PI * 2;
-      const dPitch = camState.pitch - this._prevPitch;
-      this._prevYaw = camState.yaw;
-      this._prevPitch = camState.pitch;
-
-      // Normalize to 60Hz shutter feel & apply dead-zone + max clamp
-      const norm = (1 / 60) / safeDt;
-      let tx = dYaw * norm * 0.34;
-      let ty = -dPitch * norm * 0.28;
-      // Dead-zone prevents subtle shimmering/blur while standing still or aiming slowly
-      if (Math.abs(tx) < 0.0018) tx = 0;
-      if (Math.abs(ty) < 0.0018) ty = 0;
-      const mag = Math.hypot(tx, ty);
-      const maxBlur = 0.026;
-      if (mag > maxBlur) {
-        tx = (tx / mag) * maxBlur;
-        ty = (ty / mag) * maxBlur;
-      }
-
-      const blend = 1 - Math.exp(-18 * safeDt);
-      this._velX += (tx - this._velX) * blend;
-      this._velY += (ty - this._velY) * blend;
-
-      // Gentle radial zoom blur only at high movement speeds (sprint, lunge, jetpack/fly)
-      let fwdTarget = 0;
-      if (typeof player !== 'undefined' && player.vel) {
-        const speed = Math.hypot(player.vel.x, player.vel.z);
-        if (speed > 20) fwdTarget = Math.min(0.016, (speed - 20) * 0.00055);
-      }
-      this._fwdSpeed += (fwdTarget - this._fwdSpeed) * (1 - Math.exp(-10 * safeDt));
-
-      this.compMat.uniforms.uVelocity.value.set(this._velX, this._velY);
-      this.compMat.uniforms.uForwardSpeed.value = this._fwdSpeed;
-    },
-
     render(scene, camera) {
       if (!this.enabled || !this.ready || !this.sceneRT) {
         this.renderer.render(scene, camera);
@@ -285,7 +202,6 @@
       const prevEnc = r.outputEncoding;
       const prevTM = r.toneMapping;
 
-      // Render linear scene into full-resolution sceneRT
       r.outputEncoding = THREE.LinearEncoding;
       r.toneMapping = THREE.NoToneMapping;
       r.setRenderTarget(this.sceneRT);
@@ -297,21 +213,19 @@
       r.setRenderTarget(this.bloomA);
       r.render(this.quadScene, this.quadCam);
 
-      // 2. Separable Gaussian blur (2 iterations for soft wide halo)
+      // 2. Separable Gaussian blur (single quarter-res pass)
       this.quadMesh.material = this.blurMat;
-      for (let i = 0; i < 1; i++) {
-        this.blurMat.uniforms.tDiffuse.value = this.bloomA.texture;
-        this.blurMat.uniforms.direction.value.set((i + 1) / this._bw, 0);
-        r.setRenderTarget(this.bloomB);
-        r.render(this.quadScene, this.quadCam);
+      this.blurMat.uniforms.tDiffuse.value = this.bloomA.texture;
+      this.blurMat.uniforms.direction.value.set(1 / this._bw, 0);
+      r.setRenderTarget(this.bloomB);
+      r.render(this.quadScene, this.quadCam);
 
-        this.blurMat.uniforms.tDiffuse.value = this.bloomB.texture;
-        this.blurMat.uniforms.direction.value.set(0, (i + 1) / this._bh);
-        r.setRenderTarget(this.bloomA);
-        r.render(this.quadScene, this.quadCam);
-      }
+      this.blurMat.uniforms.tDiffuse.value = this.bloomB.texture;
+      this.blurMat.uniforms.direction.value.set(0, 1 / this._bh);
+      r.setRenderTarget(this.bloomA);
+      r.render(this.quadScene, this.quadCam);
 
-      // 3. Composite motion blur + bloom + color grading directly to screen
+      // 3. Composite bloom + color grading directly to screen
       this.compMat.uniforms.tScene.value = this.sceneRT.texture;
       this.compMat.uniforms.tBloom.value = this.bloomA.texture;
       this.quadMesh.material = this.compMat;

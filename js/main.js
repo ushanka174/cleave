@@ -570,7 +570,6 @@
       if (typeof updateSceneCulling === 'function') updateSceneCulling();
       if (typeof updatePlanarReflections === 'function') updatePlanarReflections();
       if (typeof PostFX !== 'undefined' && PostFX.ready) {
-        PostFX.updateMotionBlur(dt);
         PostFX.render(scene, camera);
       } else {
         renderer.render(scene, camera);
