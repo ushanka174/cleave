@@ -461,7 +461,10 @@
       const cv = document.getElementById('gameCanvas');
       if (next) {
         if (cv && cv.requestPointerLock) {
-          try { cv.requestPointerLock(); } catch (_) {}
+          try {
+            const p = cv.requestPointerLock();
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+          } catch (_) {}
         }
         showToast('Shift Lock ON (V / Alt)');
       } else {
@@ -618,12 +621,8 @@
       let downX = 0, downY = 0, moved = false, btn = 0, activePointerId = null;
       const shiftLockBtn = document.getElementById('shiftLockBtn');
       if (shiftLockBtn) shiftLockBtn.addEventListener('click', () => { AudioFX.unlock(); toggleShiftLock(); });
-      document.addEventListener('pointerlockchange', () => {
-        const cv = document.getElementById('gameCanvas');
-        if (document.pointerLockElement !== cv && player.shiftLock) {
-          player.shiftLock = false;
-          updateShiftLockUI();
-        }
+      document.addEventListener('pointerlockerror', () => {
+        // Keep Shift Lock active with drag/touch fallback if pointer lock is blocked
       });
       document.addEventListener('mousemove', e => {
         const cv = document.getElementById('gameCanvas');
@@ -641,7 +640,10 @@
           return;
         }
         if (player.shiftLock && canvas.requestPointerLock && document.pointerLockElement !== canvas) {
-          try { canvas.requestPointerLock(); } catch (_) {}
+          try {
+            const p = canvas.requestPointerLock();
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+          } catch (_) {}
         }
         if (activePointerId !== null) return;
         activePointerId = e.pointerId;
