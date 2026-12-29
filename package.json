@@ -1,7 +1,7 @@
 {
-  "name": "sfoth-iv-multiplayer",
+  "name": "cleave",
   "version": "1.0.0",
-  "description": "SFOTH IV (R6) 3D sword fighting arena with WebSocket multiplayer server",
+  "description": "Cleave (R6) 3D sword fighting arena with WebSocket multiplayer server",
   "main": "server/server.js",
   "scripts": {
     "start": "node server/server.js",
