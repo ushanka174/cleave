@@ -94,6 +94,7 @@ The Node server hosts both static frontend files and REST endpoints (CORS enable
 | `GET` | `/api/me` | Fetch the authenticated user's profile and stats |
 | `PUT` | `/api/skin` | Update and live-sync the authenticated user's R6 skin |
 | `PUT` | `/api/prefs` | Save user preferences (`autoJumpMode`, `forceShowJoy`, `muted`, `camDist`) |
+| `GET` | `/api/voice-config` | WebRTC STUN/TURN `iceServers` config for proximity voice chat |
 | `GET` | `/api/leaderboard` | Top 50 all-time players sorted by score, KOs, streak, and deaths |
 | `WS` | `/ws` | Real-time multiplayer WebSocket endpoint (16 KB max payload) |
 
@@ -107,6 +108,9 @@ Copy `.env.example` to `.env` and configure as needed:
 | `MAX_PLAYERS` | `24` | Maximum concurrent players in the arena |
 | `MAX_CONNS_PER_IP` | `6` | Maximum WebSocket connections per IP |
 | `TRUST_PROXY_HOPS` | `0` (`1` on Render) | Number of trusted reverse-proxy hops for `X-Forwarded-For` |
+| `TURN_URL` / `TURN_URLS` | *(empty)* | Optional TURN relay URL(s) (comma-separated) for strict-NAT voice chat |
+| `TURN_USERNAME` | *(empty)* | Optional TURN relay username |
+| `TURN_CREDENTIAL` | *(empty)* | Optional TURN relay password/credential |
 | `DATA_DIR` | `./data` | Directory for local JSON fallback (`cleave-data.json`) |
 | `ADMIN_USERNAMES` | *(empty)* | Comma-separated usernames granted admin powers |
 | `SUPABASE_URL` | *(empty)* | Supabase project URL for persistent Postgres storage |

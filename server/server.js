@@ -289,6 +289,24 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, { board: store.getLeaderboard(50) });
   }
 
+  if (urlPath === '/api/voice-config' && req.method === 'GET') {
+    const iceServers = [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' }
+    ];
+    const rawTurn = String(process.env.TURN_URLS || process.env.TURN_URL || '').trim();
+    if (rawTurn) {
+      const urls = rawTurn.split(',').map(s => s.trim()).filter(Boolean);
+      if (urls.length > 0) {
+        const entry = { urls: urls.length === 1 ? urls[0] : urls };
+        if (process.env.TURN_USERNAME) entry.username = String(process.env.TURN_USERNAME).trim();
+        if (process.env.TURN_CREDENTIAL) entry.credential = String(process.env.TURN_CREDENTIAL).trim();
+        iceServers.push(entry);
+      }
+    }
+    return sendJson(res, 200, { iceServers, hasTurn: iceServers.length > 2 });
+  }
+
   // ---- Static Frontend Hosting ----
   let rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '');
   rel = path.normalize(rel).replace(/^(\.\.(\/|\\|$))+/, '');
