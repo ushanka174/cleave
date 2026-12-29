@@ -152,6 +152,9 @@
           if (speaking !== this.selfSpeaking) {
             this.selfSpeaking = speaking;
             this._syncUI();
+            if (typeof NetClient !== 'undefined' && NetClient.connected) {
+              NetClient.send({ t: 'vc_speaking', speaking });
+            }
           }
         }, 90);
       } catch (_) {}

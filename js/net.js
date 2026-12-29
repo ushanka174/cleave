@@ -51,6 +51,52 @@ const NetClient = {
     }
   },
 
+  getRoomCode() {
+    try {
+      const qp = new URLSearchParams(window.location.search).get('room');
+      if (qp) {
+        const clean = qp.toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 16);
+        if (clean) return clean;
+      }
+      return (localStorage.getItem('sfoth_room') || 'public').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 16) || 'public';
+    } catch (_) {
+      return 'public';
+    }
+  },
+
+  setRoomCode(code) {
+    const clean = String(code || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 16) || 'public';
+    try { localStorage.setItem('sfoth_room', clean); } catch (_) {}
+    if (this.connected) {
+      this.send({ t: 'hello', token: this.token || undefined, name: this.getPlayerName(), skin: currentSkin, room: clean });
+      if (typeof showToast === 'function') showToast('Joined room: ' + clean);
+    }
+    return clean;
+  },
+
+  getInviteLink() {
+    const room = this.getRoomCode();
+    return `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(room)}`;
+  },
+
+  pushKillFeed(killerName, victimName, reason, bountyClaimed) {
+    const host = document.getElementById('killFeed');
+    if (!host) return;
+    const row = document.createElement('div');
+    row.className = 'kill-feed-row';
+    const k = killerName ? String(killerName) : 'Void';
+    const v = String(victimName || 'Player');
+    const tag = bountyClaimed ? ' <span class="kf-bounty">+150</span>' : '';
+    const icon = reason === 'lunge' ? '⚡' : (killerName ? '⚔' : '↓');
+    row.innerHTML = `<span class="kf-killer"></span> <span class="kf-icon">${icon}</span> <span class="kf-victim"></span>${tag}`;
+    row.querySelector('.kf-killer').textContent = k;
+    row.querySelector('.kf-victim').textContent = v;
+    host.appendChild(row);
+    while (host.children.length > 4) host.removeChild(host.firstChild);
+    setTimeout(() => row.classList.add('fading'), 5000);
+    setTimeout(() => { if (row.parentNode) row.remove(); }, 5800);
+  },
+
   resolveServerUrl() {
     const params = new URLSearchParams(window.location.search);
     const qp = params.get('server');
@@ -326,6 +372,15 @@ const NetClient = {
         'bg-[#64748b]'
       );
     }
+    const wakePill = document.getElementById('serverWakePill');
+    clearTimeout(this._wakeTimer);
+    if (state === 'connecting') {
+      this._wakeTimer = setTimeout(() => {
+        if (wakePill && !this.connected) wakePill.classList.remove('hidden');
+      }, 3200);
+    } else if (wakePill) {
+      wakePill.classList.add('hidden');
+    }
   },
 
   getArenaTimeSec() {
@@ -374,7 +429,8 @@ const NetClient = {
         t: 'hello',
         token: this.token || undefined,
         name: this.getPlayerName(),
-        skin: currentSkin
+        skin: currentSkin,
+        room: this.getRoomCode()
       });
       showToast('Connected to Arena');
       clearInterval(this.pingTimer);
@@ -674,6 +730,9 @@ const NetClient = {
         break;
       }
       case 'hit': {
+        if ((msg.attackerId === this.myId || msg.targetId === this.myId) && msg.crit) {
+          window._hitstopUntil = performance.now() + 38;
+        }
         const isMe = msg.targetId === this.myId;
         if (isMe) {
           player.hp = msg.hp;
@@ -697,6 +756,10 @@ const NetClient = {
         break;
       }
       case 'ko': {
+        this.pushKillFeed(msg.killerName, msg.victimName, msg.reason, msg.bountyClaimed);
+        if (msg.bountyClaimed && typeof showToast === 'function') {
+          showToast(`${msg.killerName} claimed ${msg.victimName}'s BOUNTY (+${msg.bountyClaimed})!`);
+        }
         if (msg.victimId === this.myId) {
           player.hp = 0;
           player.alive = false;
@@ -790,6 +853,40 @@ const NetClient = {
       }
       case 'vc_signal': {
         if (typeof VoiceChat !== 'undefined') VoiceChat.onSignal(msg.from, msg.kind, msg.data);
+        break;
+      }
+      case 'vc_speaking': {
+        const rem = this.remotes.get(msg.id);
+        if (rem) rem.voiceSpeaking = Boolean(msg.speaking);
+        break;
+      }
+      case 'clash': {
+        const pos = new THREE.Vector3(msg.x || player.pos.x, msg.y || (player.pos.y + 3), msg.z || player.pos.z);
+        if (typeof spawnParticles === 'function') {
+          spawnParticles(pos, 0xfde047, 16, 16);
+          spawnParticles(pos, 0xffffff, 10, 12);
+        }
+        if (typeof AudioFX !== 'undefined' && AudioFX.playClash) AudioFX.playClash();
+        else if (typeof AudioFX !== 'undefined' && AudioFX.playHit) AudioFX.playHit(true);
+        if (msg.attackerId === this.myId || msg.targetId === this.myId) {
+          window._hitstopUntil = performance.now() + 48;
+          camState.trauma = Math.min(0.32, (camState.trauma || 0) + 0.16);
+          const sign = msg.attackerId === this.myId ? -1 : 1;
+          player.vel.x += (msg.kbX || 0) * sign;
+          player.vel.z += (msg.kbZ || 0) * sign;
+          player.vel.y = Math.max(player.vel.y, 10);
+          if (typeof showToast === 'function') showToast(msg.kind === 'parry' ? 'PARRIED!' : 'CLASH!');
+        }
+        break;
+      }
+      case 'parry': {
+        const rem = this.remotes.get(msg.id);
+        if (rem) rem.parryTimer = 0.4;
+        break;
+      }
+      case 'emote': {
+        const rem = this.remotes.get(msg.id);
+        if (rem) { rem.emote = msg.name || null; rem.emoteTimer = 0; }
         break;
       }
       case 'chat': {
@@ -888,6 +985,15 @@ const NetClient = {
             const pct = Math.max(0, Math.min(100, (r.hp / r.maxHp) * 100));
             fill.style.width = pct + '%';
             fill.style.background = pct > 55 ? '#22c55e' : pct > 28 ? '#f5cd30' : '#ef4444';
+            const nameEl = r.labelEl.querySelector('.remote-name');
+            if (nameEl) {
+              const crown = (r.streak >= 5) ? '👑 ' : '';
+              const mic = r.voiceSpeaking ? ' ●' : '';
+              const baseName = r.name || 'Player';
+              const want = crown + baseName + mic;
+              if (nameEl.textContent !== want) nameEl.textContent = want;
+              nameEl.classList.toggle('speaking-name', Boolean(r.voiceSpeaking));
+            }
           }
         }
       }

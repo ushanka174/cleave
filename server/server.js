@@ -289,10 +289,16 @@ function send(ws, msg) {
   if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg));
 }
 
-function broadcast(msg, excludeId = null) {
+function sanitizeRoom(raw) {
+  const r = String(raw || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 16);
+  return r || 'public';
+}
+
+function broadcast(msg, excludeId = null, roomFilter = null) {
   const payload = JSON.stringify(msg);
   for (const [id, p] of players) {
     if (id === excludeId) continue;
+    if (roomFilter && p.room !== roomFilter) continue;
     if (p.ws.readyState === 1) p.ws.send(payload);
   }
 }
@@ -325,6 +331,8 @@ function serializePlayer(p) {
     grounded: p.grounded,
     climbing: p.climbing,
     swordEquipped: p.swordEquipped,
+    room: p.room,
+    voiceSpeaking: Boolean(p.voiceSpeaking),
     emote: p.emote,
     alive: p.alive
   };
@@ -358,6 +366,7 @@ function handleKO(victim, killer, reason) {
   victim.alive = false;
   victim.hp = 0;
   victim.deaths += 1;
+  const _victimWasStreak = victim.streak || 0;
   victim.streak = 0;
   victim.respawnAt = Date.now() + COMBAT.RESPAWN_DELAY_MS;
 
@@ -373,7 +382,8 @@ function handleKO(victim, killer, reason) {
     killer.streak += 1;
     const base = reason === 'lunge' ? COMBAT.LUNGE.koPoints : COMBAT.SLASH.koPoints;
     const bonus = Math.min(COMBAT.STREAK_BONUS_CAP, Math.max(0, killer.streak - 1) * COMBAT.STREAK_BONUS_STEP);
-    awarded = base + bonus;
+    const bountyClaimed = _victimWasStreak >= 5 ? 150 : 0;
+    awarded = base + bonus + bountyClaimed;
     killer.score += awarded; // Live session score stays comparable against guests
     if (killer.accountId) {
       const updated = store.recordKO(killer.accountId, awarded, killer.streak);
@@ -383,6 +393,7 @@ function handleKO(victim, killer, reason) {
     }
   }
 
+  const prevVictimStreak = _victimWasStreak;
   broadcast({
     t: 'ko',
     victimId: victim.id,
@@ -390,8 +401,10 @@ function handleKO(victim, killer, reason) {
     killerId: killer ? killer.id : null,
     killerName: killer ? killer.name : null,
     awarded,
+    bountyClaimed: (killer && prevVictimStreak >= 5) ? 150 : 0,
+    killerStreak: killer ? killer.streak : 0,
     reason: reason || 'sword'
-  });
+  }, null, victim.room);
   sendLiveLeaderboard();
   if (killer && killer.accountId) broadcastGlobalLeaderboard();
 }
@@ -414,7 +427,7 @@ function respawnPlayer(p) {
   p.lastStateX = p.x;
   p.lastStateY = p.y;
   p.lastStateZ = p.z;
-  broadcast({ t: 'respawn', id: p.id, x: p.x, y: p.y, z: p.z, yaw: p.yaw, hp: p.hp });
+  broadcast({ t: 'respawn', id: p.id, x: p.x, y: p.y, z: p.z, yaw: p.yaw, hp: p.hp }, null, p.room);
 }
 
 function resolvePendingAttackHits(attacker) {
@@ -432,7 +445,7 @@ function resolvePendingAttackHits(attacker) {
   const targetRadius = 1.15; // R6 torso/arm capsule padding
 
   for (const target of players.values()) {
-    if (target.id === attacker.id || !target.alive || target.godMode) continue;
+    if (target.id === attacker.id || target.room !== attacker.room || !target.alive || target.godMode) continue;
     if (atk.hitTargets.has(target.id)) continue;
 
     const dx = target.x - attacker.x;
@@ -448,6 +461,32 @@ function resolvePendingAttackHits(attacker) {
     if (!inArc) continue;
 
     atk.hitTargets.add(target.id);
+
+    // Parry or active Sword Clash: negate damage, metallic spark burst & mutual pushback!
+    const isParry = target.parryUntil && target.parryUntil > now;
+    const isClash = Boolean(target.pendingAttack && target.pendingAttack.hitEndMs >= now && !isParry);
+    if (isParry || isClash) {
+      target.parryUntil = 0;
+      target.kbGraceUntil = now + 700;
+      attacker.kbGraceUntil = now + 700;
+      if (isClash && target.pendingAttack) target.pendingAttack = null;
+      attacker.pendingAttack = null;
+      const nx = dist > 0.05 ? dx / dist : fx;
+      const nz = dist > 0.05 ? dz / dist : fz;
+      broadcast({
+        t: 'clash',
+        attackerId: attacker.id,
+        targetId: target.id,
+        kind: isParry ? 'parry' : 'clash',
+        x: Number(((attacker.x + target.x) * 0.5).toFixed(2)),
+        y: Number(((attacker.y + target.y) * 0.5 + 3.0).toFixed(2)),
+        z: Number(((attacker.z + target.z) * 0.5).toFixed(2)),
+        kbX: Number((nx * 26).toFixed(2)),
+        kbZ: Number((nz * 26).toFixed(2))
+      }, null, attacker.room);
+      break;
+    }
+
     target.hp = Math.max(0, target.hp - spec.damage);
     target.lastHurtMs = now;
     target.lastAttackerId = attacker.id;
@@ -462,7 +501,7 @@ function resolvePendingAttackHits(attacker) {
       hp: Math.ceil(target.hp),
       kbX: Number((fx * spec.knock).toFixed(2)),
       kbZ: Number((fz * spec.knock).toFixed(2))
-    });
+    }, null, attacker.room);
 
     if (target.hp <= 0) {
       handleKO(target, attacker, atk.kind);
@@ -532,6 +571,11 @@ wss.on('connection', (ws, req) => {
     lastChatMs: 0,
     lastRespawnMs: 0,
     kbGraceUntil: 0,
+    room: 'public',
+    parryUntil: 0,
+    lastParryMs: 0,
+    voiceActive: false,
+    voiceSpeaking: false,
     pendingAttack: null,
     name: 'Guest-' + id.slice(0, 4).toUpperCase(),
     skin: sanitizeSkin(DEFAULT_SKIN),
@@ -604,6 +648,7 @@ wss.on('connection', (ws, req) => {
           p.isAdmin = false;
           if (msg.skin !== undefined) p.skin = sanitizeSkin(msg.skin, p.skin);
         }
+        if (msg.room !== undefined) p.room = sanitizeRoom(msg.room);
         broadcast({ t: 'profile', id: p.id, name: p.name, skin: p.skin, isGuest: !p.accountId, isAdmin: Boolean(p.isAdmin) });
         sendLiveLeaderboard();
         break;
@@ -942,27 +987,48 @@ wss.on('connection', (ws, req) => {
         }
         break;
       }
+      case 'parry': {
+        const now = Date.now();
+        if (!p.alive || !p.swordEquipped || now - (p.lastParryMs || 0) < 720) break;
+        p.lastParryMs = now;
+        p.parryUntil = now + 400;
+        broadcast({ t: 'parry', id: p.id }, p.id, p.room);
+        break;
+      }
+      case 'emote': {
+        const allowed = new Set(['wave', 'dance', 'flip', 'point', 'salute', '']);
+        const em = allowed.has(String(msg.name || '')) ? String(msg.name || '') : '';
+        p.emote = em || null;
+        broadcast({ t: 'emote', id: p.id, name: p.emote }, p.id, p.room);
+        break;
+      }
+      case 'vc_speaking': {
+        p.voiceSpeaking = Boolean(msg.speaking && p.voiceActive);
+        broadcast({ t: 'vc_speaking', id: p.id, speaking: p.voiceSpeaking }, p.id, p.room);
+        break;
+      }
       case 'vc_join': {
         p.voiceActive = true;
         const activeIds = [];
         for (const other of players.values()) {
-          if (other.id !== p.id && other.voiceActive) activeIds.push(other.id);
+          if (other.id !== p.id && other.voiceActive && other.room === p.room) activeIds.push(other.id);
         }
         send(ws, { t: 'vc_peers', ids: activeIds });
-        broadcast({ t: 'vc_join', id: p.id }, p.id);
+        broadcast({ t: 'vc_join', id: p.id }, p.id, p.room);
         break;
       }
       case 'vc_leave': {
         if (p.voiceActive) {
           p.voiceActive = false;
-          broadcast({ t: 'vc_leave', id: p.id }, p.id);
+          p.voiceSpeaking = false;
+          broadcast({ t: 'vc_leave', id: p.id }, p.id, p.room);
         }
         break;
       }
       case 'vc_signal': {
         if (!p.voiceActive || !msg.to || !msg.kind || !msg.data) break;
         const target = players.get(String(msg.to));
-        if (target && target.voiceActive) {
+        if (target && target.voiceActive && target.room === p.room) {
           send(target.ws, { t: 'vc_signal', from: p.id, kind: String(msg.kind), data: msg.data });
         }
         break;

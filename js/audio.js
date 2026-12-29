@@ -357,6 +357,12 @@
       flip() {
         this.noiseBurst(520, 1450, 0.14, 0.11, 1.2, 0, 'bandpass', 0.22);
         this.noiseBurst(1450, 420, 0.14, 0.09, 1.2, 0.13, 'bandpass', 0.22);
+      },
+
+      playClash() {
+        this.noiseBurst(3800, 1200, 0.09, 0.22, 1.4, 0, 'bandpass', 0.35);
+        this.steelRing(1560, 0.36, 0.068, 0, 0.58);
+        this.steelRing(2180, 0.28, 0.045, 0.008, 0.50);
       }
     };
 

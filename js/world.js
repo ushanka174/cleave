@@ -73,6 +73,8 @@
     const touch = { joyX: 0, joyY: 0, forceShow: false };
 
     const ambientProps = { flames: [], banners: [], lights: [], lanterns: [], glows: [], shafts: [], time: 0 };
+    const powerups = [];
+    const activeBuffs = { speedUntil: 0, jumpUntil: 0, ghostUntil: 0 };
     let planarReflector = null;
     let _reflFrame = 0;
     let _reflCam = null;
@@ -1058,6 +1060,38 @@
       });
 
 
+      // --- ARENA POWER-UP PEDESTALS (draws fights across expanded outer islands) ---
+      const pickupDefs = [
+        { type: 'speed', label: 'Speed Coil', color: 0x38bdf8, x: -78, y: 0.0, z: 32, respawn: 24, dur: 10 },
+        { type: 'jump',  label: 'Gravity Coil', color: 0x22d3ee, x: 78,  y: 0.0, z: 32, respawn: 24, dur: 12 },
+        { type: 'ghost', label: 'Ghost Blade',  color: 0xa855f7, x: 0,   y: 10.0, z: -182, respawn: 30, dur: 8 }
+      ];
+      pickupDefs.forEach((pd, i) => {
+        const g = new THREE.Group();
+        g.position.set(pd.x, pd.y, pd.z);
+        const base = new THREE.Mesh(
+          new THREE.CylinderGeometry(2.1, 2.5, 0.7, 12),
+          new THREE.MeshStandardMaterial({ color: 0x1f242d, roughness: 0.5, metalness: 0.4 })
+        );
+        base.position.y = 0.35;
+        g.add(base);
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(2.0, 0.14, 8, 24),
+          new THREE.MeshBasicMaterial({ color: pd.color })
+        );
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = 0.74;
+        g.add(ring);
+        const orb = new THREE.Mesh(
+          new THREE.OctahedronGeometry(1.15, 0),
+          new THREE.MeshStandardMaterial({ color: pd.color, emissive: pd.color, emissiveIntensity: 0.9, roughness: 0.2, metalness: 0.3 })
+        );
+        orb.position.y = 2.6;
+        g.add(orb);
+        scene.add(g);
+        powerups.push({ ...pd, group: g, orb, ring, active: true, respawnAt: 0, phase: i * 2.1 });
+      });
+
       // --- PLANAR REFLECTION (Central Courtyard polished stone Fresnel mirror) ---
       try {
         const reflRT = new THREE.WebGLRenderTarget(256, 256, {
@@ -1441,6 +1475,58 @@
 
     function updateSFOTHMechanisms(dt) {
       updateMapAmbience(dt);
+      // Animate & collect arena power-up pedestals
+      const _pNow = performance.now() * 0.001;
+      for (let i = 0; i < powerups.length; i++) {
+        const pu = powerups[i];
+        if (!pu.active) {
+          if (_pNow >= pu.respawnAt) {
+            pu.active = true;
+            pu.orb.visible = true;
+            pu.ring.visible = true;
+          }
+          continue;
+        }
+        pu.orb.rotation.y += dt * 2.1;
+        pu.orb.position.y = 2.6 + Math.sin(_pNow * 2.6 + pu.phase) * 0.42;
+        if (typeof player !== 'undefined' && player.alive && !window.inStartMenu) {
+          const dx = player.pos.x - pu.x;
+          const dy = player.pos.y - pu.y;
+          const dz = player.pos.z - pu.z;
+          if (dx * dx + dz * dz < 11.5 && Math.abs(dy) < 5.5) {
+            pu.active = false;
+            pu.respawnAt = _pNow + pu.respawn;
+            pu.orb.visible = false;
+            pu.ring.visible = false;
+            if (pu.type === 'speed') activeBuffs.speedUntil = _pNow + pu.dur;
+            else if (pu.type === 'jump') activeBuffs.jumpUntil = _pNow + pu.dur;
+            else if (pu.type === 'ghost') activeBuffs.ghostUntil = _pNow + pu.dur;
+            if (typeof spawnParticles === 'function') {
+              spawnParticles(new THREE.Vector3(pu.x, pu.y + 2.4, pu.z), pu.color, 18, 12);
+            }
+            if (typeof AudioFX !== 'undefined' && AudioFX.playClick) AudioFX.playClick();
+            if (typeof showToast === 'function') showToast(`${pu.label} (${pu.dur}s)!`);
+          }
+        }
+      }
+      // Apply active pickup buffs cleanly
+      if (typeof player !== 'undefined' && !player.flying) {
+        const baseWalk = (typeof NetClient !== 'undefined' && NetClient.connected && player.walkSpeed > 28) ? player.walkSpeed : 16;
+        player.buffSpeedMult = _pNow < activeBuffs.speedUntil ? 1.55 : 1.0;
+        player.buffJumpMult = _pNow < activeBuffs.jumpUntil ? 1.38 : 1.0;
+        if (typeof playerRig !== 'undefined' && playerRig && playerRig.root) {
+          const isGhost = _pNow < activeBuffs.ghostUntil;
+          if (player._wasGhostBuff !== isGhost) {
+            player._wasGhostBuff = isGhost;
+            playerRig.root.traverse(obj => {
+              if (obj.isMesh && obj.material && !obj.material.isShaderMaterial) {
+                obj.material.transparent = isGhost || obj.material.opacity < 1;
+                obj.material.opacity = isGhost ? 0.32 : 1.0;
+              }
+            });
+          }
+        }
+      }
       const isOnline = (typeof NetClient !== 'undefined' && NetClient.connected);
       const arenaSec = isOnline ? NetClient.getArenaTimeSec() : 0;
 

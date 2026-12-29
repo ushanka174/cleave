@@ -468,7 +468,24 @@
         if (player.grounded) { player.vel.y = 42; player.grounded = false; }
         AudioFX.flip();
       }
+      if (typeof NetClient !== 'undefined' && NetClient.connected) {
+        NetClient.send({ t: 'emote', name: player.emote || '' });
+      }
       updateEmoteButtons();
+    }
+    let lastParryMs = 0;
+    function triggerParry() {
+      AudioFX.unlock();
+      if (player.alive === false || !player.swordEquipped) return;
+      const now = performance.now();
+      if (now - lastParryMs < 720) return;
+      lastParryMs = now;
+      player.parryTimer = 0.4;
+      if (typeof NetClient !== 'undefined' && NetClient.connected) {
+        NetClient.send({ t: 'parry' });
+      }
+      if (typeof AudioFX !== 'undefined' && AudioFX.unsheath) AudioFX.unsheath();
+      if (typeof showToast === 'function') showToast('Guard!');
     }
     function updateEmoteButtons() {
       document.getElementById('emoteWaveBtn').classList.toggle('active', player.emote === 'wave');
@@ -535,6 +552,14 @@
       rafId = requestAnimationFrame(loop);
       const dt = Math.min(0.25, Math.max(0.001, (now - lastTime) / 1000 || 0.016));
       lastTime = now;
+
+      // Micro-hitstop freeze frame on lunges, clashes & parries for crisp impact weight
+      if (window._hitstopUntil && now < window._hitstopUntil) {
+        updateCamera(dt * 0.2);
+        if (typeof PostFX !== 'undefined' && PostFX.ready && PostFX.enabled) PostFX.render(scene, camera);
+        else renderer.render(scene, camera);
+        return;
+      }
 
       if (!window.inStartMenu) {
         accum += dt;
@@ -654,7 +679,8 @@
         keys[e.code] = true;
         if (e.code === 'Space') player.jumpBuffer = 0.14;
         else if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !player.flying) toggleSprint();
-        else if (e.code === 'KeyQ') toggleSwordEquip();
+        else if (e.code === 'KeyE') { triggerParry(); return; }
+        if (e.code === 'KeyQ') toggleSwordEquip();
         else if (e.code === 'KeyV' || e.code === 'AltLeft') { e.preventDefault(); toggleShiftLock(); }
         else if (e.code === 'KeyF') triggerPlayerAttack();
         else if (e.code === 'KeyR') respawnPlayer(false);
@@ -1123,8 +1149,20 @@
           b.type = 'button';
           b.className = 'hud-btn !min-h-[26px] !px-1 !text-[10px]';
           b.setAttribute(attr, item.id);
-          b.textContent = item.label;
+          const req = (field === 'weapon') ? ({ frost: { kos: 5, label: '5 KO' }, emerald: { kos: 15, label: '15 KO' }, sunblade: { streak: 3, label: '3 ST' }, void: { kos: 50, label: '50 KO' } }[item.id] || null) : null;
+          const u = (typeof NetClient !== 'undefined' && NetClient.user) ? NetClient.user : null;
+          const myKos = u ? (u.kos || 0) : 0;
+          const myBest = u ? (u.bestStreak || 0) : 0;
+          const isAdminUser = Boolean(u && u.isAdmin);
+          const alreadyEq = currentSkin.weapon === item.id;
+          const unlocked = !req || isAdminUser || alreadyEq || (req.kos && myKos >= req.kos) || (req.streak && myBest >= req.streak);
+          b.textContent = unlocked ? item.label : `${item.label} (${req.label})`;
+          b.classList.toggle('skin-locked', !unlocked);
           b.addEventListener('click', () => {
+            if (!unlocked) {
+              if (typeof showToast === 'function') showToast(`Unlock ${item.label}: ${req.label}`);
+              return;
+            }
             currentSkin[field] = item.id;
             applyCustomSkin(currentSkin, true);
           });
@@ -1211,6 +1249,79 @@
           const next = modes[(modes.indexOf(gfxQuality) + 1) % modes.length];
           applyGraphicsQuality(next, false);
           saveCurrentPrefs();
+        });
+      }
+
+      // Touch button scale & opacity presets
+      const tcEl = document.getElementById('touchControls');
+      const tsBtn = document.getElementById('touchSizeBtn');
+      const toBtn = document.getElementById('touchOpacityBtn');
+      const sizeModes = ['s', 'm', 'l'];
+      const opModes = [100, 70, 45];
+      let curTouchSize = 'm';
+      let curTouchOp = 100;
+      const syncTouchStyle = () => {
+        if (tcEl) {
+          tcEl.classList.toggle('touch-size-s', curTouchSize === 's');
+          tcEl.classList.toggle('touch-size-l', curTouchSize === 'l');
+          tcEl.classList.toggle('touch-op-70', curTouchOp === 70);
+          tcEl.classList.toggle('touch-op-45', curTouchOp === 45);
+        }
+        if (tsBtn) tsBtn.textContent = curTouchSize.toUpperCase();
+        if (toBtn) toBtn.textContent = curTouchOp + '%';
+      };
+      try {
+        const lp = JSON.parse(localStorage.getItem('sfoth_prefs') || 'null');
+        if (lp && sizeModes.includes(lp.touchSize)) curTouchSize = lp.touchSize;
+        if (lp && opModes.includes(lp.touchOp)) curTouchOp = lp.touchOp;
+      } catch (_) {}
+      syncTouchStyle();
+      if (tsBtn) tsBtn.addEventListener('click', () => {
+        curTouchSize = sizeModes[(sizeModes.indexOf(curTouchSize) + 1) % sizeModes.length];
+        syncTouchStyle();
+        try {
+          const lp = JSON.parse(localStorage.getItem('sfoth_prefs') || '{}') || {};
+          lp.touchSize = curTouchSize;
+          localStorage.setItem('sfoth_prefs', JSON.stringify(lp));
+        } catch (_) {}
+      });
+      if (toBtn) toBtn.addEventListener('click', () => {
+        curTouchOp = opModes[(opModes.indexOf(curTouchOp) + 1) % opModes.length];
+        syncTouchStyle();
+        try {
+          const lp = JSON.parse(localStorage.getItem('sfoth_prefs') || '{}') || {};
+          lp.touchOp = curTouchOp;
+          localStorage.setItem('sfoth_prefs', JSON.stringify(lp));
+        } catch (_) {}
+      });
+
+      // Touch Parry button
+      const tParryBtn = document.getElementById('tParry');
+      if (tParryBtn) {
+        tParryBtn.addEventListener('touchstart', (e) => { e.preventDefault(); triggerParry(); }, { passive: false });
+        tParryBtn.addEventListener('click', (e) => { e.preventDefault(); triggerParry(); });
+      }
+
+      // Private Room Code & Invite Link controls
+      const roomIn = document.getElementById('roomCodeInput');
+      const roomGo = document.getElementById('roomJoinBtn');
+      const roomCopy = document.getElementById('roomCopyBtn');
+      if (roomIn && typeof NetClient !== 'undefined') roomIn.value = NetClient.getRoomCode();
+      if (roomGo && roomIn && typeof NetClient !== 'undefined') {
+        roomGo.addEventListener('click', () => {
+          const code = NetClient.setRoomCode(roomIn.value);
+          roomIn.value = code;
+        });
+      }
+      if (roomCopy && typeof NetClient !== 'undefined') {
+        roomCopy.addEventListener('click', async () => {
+          const link = NetClient.getInviteLink();
+          try {
+            await navigator.clipboard.writeText(link);
+            showToast('Invite link copied!');
+          } catch (_) {
+            showToast(link);
+          }
         });
       }
     }
