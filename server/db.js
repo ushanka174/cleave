@@ -9,7 +9,9 @@ const crypto = require('crypto');
 
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, '..', 'data'));
 const DB_FILE = path.join(DATA_DIR, 'cleave-data.json');
+const COSMETICS_FILE = path.join(__dirname, '..', 'config', 'cosmetics.json');
 const SESSION_TTL_MS = 365 * 24 * 60 * 60 * 1000; // 365 days (sliding renewal on use)
+const SB_PAGE_SIZE = 1000;
 
 const SUPABASE_URL = String(process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
 const SUPABASE_KEY = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
@@ -71,21 +73,75 @@ const VALID_HATS = new Set([
 const VALID_BACKS = new Set([
   'none', 'cape', 'wings', 'darkwings', 'katana', 'shield', 'jetpack'
 ]);
-const VALID_WEAPONS = new Set([
-  'classic', 'crimson', 'sunblade', 'void', 'frost', 'emerald'
-]);
 
-function sanitizeSkin(raw, fallback = DEFAULT_SKIN) {
+const DEFAULT_WEAPON_UNLOCKS = {
+  sunblade: { streak: 3 },
+  void: { kos: 50 },
+  frost: { kos: 5 },
+  emerald: { kos: 15 }
+};
+
+function loadWeaponCatalog() {
+  const valid = new Set(['classic', 'crimson', 'sunblade', 'void', 'frost', 'emerald']);
+  const unlocks = Object.assign({}, DEFAULT_WEAPON_UNLOCKS);
+  try {
+    const raw = JSON.parse(fs.readFileSync(COSMETICS_FILE, 'utf8'));
+    if (raw && Array.isArray(raw.weaponSkins)) {
+      for (const item of raw.weaponSkins) {
+        if (!item || typeof item.id !== 'string') continue;
+        const id = item.id.trim().toLowerCase();
+        if (!id) continue;
+        valid.add(id);
+        if (item.unlock && typeof item.unlock === 'object') {
+          unlocks[id] = item.unlock;
+        } else {
+          delete unlocks[id];
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[DB] Using built-in weapon unlock rules:', err.message);
+  }
+  return { valid, unlocks };
+}
+
+const WEAPON_CATALOG = loadWeaponCatalog();
+const VALID_WEAPONS = WEAPON_CATALOG.valid;
+const WEAPON_UNLOCKS = WEAPON_CATALOG.unlocks;
+
+function isWeaponUnlocked(weaponId, stats) {
+  const id = String(weaponId || '').trim().toLowerCase();
+  if (!VALID_WEAPONS.has(id)) return false;
+  const req = WEAPON_UNLOCKS[id];
+  if (!req) return true;
+  if (!stats || typeof stats !== 'object') return false;
+  const kos = Number(stats.kos) || 0;
+  const bestStreak = Number(stats.bestStreak) || 0;
+  if (typeof req.kos === 'number' && kos < req.kos) return false;
+  if (typeof req.streak === 'number' && bestStreak < req.streak) return false;
+  return true;
+}
+
+function sanitizeSkin(raw, fallback = DEFAULT_SKIN, unlockStats = undefined) {
   const src = raw && typeof raw === 'object' ? raw : {};
   const pick = (k) => HEX_RE.test(String(src[k] || '')) ? String(src[k]).toLowerCase() : fallback[k];
   const rawFace = typeof src.face === 'string' ? src.face.trim().toLowerCase() : '';
   const rawHat = typeof src.hat === 'string' ? src.hat.trim().toLowerCase() : '';
   const rawBack = typeof src.back === 'string' ? src.back.trim().toLowerCase() : '';
+  const rawWeapon = typeof src.weapon === 'string' ? src.weapon.trim().toLowerCase() : '';
   const face = VALID_FACES.has(rawFace) ? rawFace : (VALID_FACES.has(fallback.face) ? fallback.face : 'smile');
   const hat = VALID_HATS.has(rawHat) ? rawHat : (VALID_HATS.has(fallback.hat) ? fallback.hat : 'none');
-  const rawWeapon = typeof src.weapon === 'string' ? src.weapon.trim().toLowerCase() : '';
   const back = VALID_BACKS.has(rawBack) ? rawBack : (VALID_BACKS.has(fallback.back) ? fallback.back : 'none');
-  const weapon = VALID_WEAPONS.has(rawWeapon) ? rawWeapon : (VALID_WEAPONS.has(fallback.weapon) ? fallback.weapon : 'classic');
+
+  let weapon = VALID_WEAPONS.has(rawWeapon)
+    ? rawWeapon
+    : (VALID_WEAPONS.has(fallback.weapon) ? fallback.weapon : 'classic');
+
+  if (unlockStats !== undefined && !isWeaponUnlocked(weapon, unlockStats)) {
+    const fallbackWeapon = VALID_WEAPONS.has(fallback.weapon) ? fallback.weapon : 'classic';
+    weapon = isWeaponUnlocked(fallbackWeapon, unlockStats) ? fallbackWeapon : 'classic';
+  }
+
   return {
     head: pick('head'),
     torso: pick('torso'),
@@ -148,6 +204,22 @@ async function sbFetch(endpoint, options = {}) {
   return ct.includes('application/json') ? res.json() : null;
 }
 
+async function sbFetchAll(table, orderBy) {
+  const rows = [];
+  let offset = 0;
+  while (true) {
+    const qs = orderBy
+      ? `${table}?select=*&order=${orderBy}&limit=${SB_PAGE_SIZE}&offset=${offset}`
+      : `${table}?select=*&limit=${SB_PAGE_SIZE}&offset=${offset}`;
+    const page = await sbFetch(qs);
+    if (!Array.isArray(page) || page.length === 0) break;
+    rows.push(...page);
+    if (page.length < SB_PAGE_SIZE) break;
+    offset += page.length;
+  }
+  return rows;
+}
+
 class Store {
   constructor() {
     this.data = { users: {}, sessions: {} };
@@ -156,6 +228,7 @@ class Store {
     this.ready = false;
     this.supabaseAvailable = USE_SUPABASE;
     this.mode = USE_SUPABASE ? 'supabase' : 'json';
+    this._writeQueues = new Map();
     if (!USE_SUPABASE) this.loadLocal();
   }
 
@@ -163,8 +236,8 @@ class Store {
     if (USE_SUPABASE) {
       try {
         const [users, sessions] = await Promise.all([
-          sbFetch('sfoth_users?select=*'),
-          sbFetch('sfoth_sessions?select=*')
+          sbFetchAll('sfoth_users', 'id.asc'),
+          sbFetchAll('sfoth_sessions', 'token.asc')
         ]);
         this.data.users = {};
         this.data.sessions = {};
@@ -193,7 +266,7 @@ class Store {
           }
         }
         if (expiredRemote) {
-          this._sbWrite(`sfoth_sessions?expires_at=lt.${now}`, { method: 'DELETE' }, 'pruneExpiredSessions');
+          this._sbEnqueue('sessions:prune', `sfoth_sessions?expires_at=lt.${now}`, { method: 'DELETE' }, 'pruneExpiredSessions');
         }
         this.ready = true;
         console.log(`[DB] Connected to Supabase (${Object.keys(this.data.users).length} accounts, ${Object.keys(this.data.sessions).length} active sessions)`);
@@ -261,39 +334,58 @@ class Store {
     }
   }
 
-  _sbWrite(endpoint, options, label) {
-    if (!this.supabaseAvailable) return;
-    sbFetch(endpoint, options).catch(() => {
-      setTimeout(() => {
-        sbFetch(endpoint, options).catch(err => console.error(`[DB] ${label} failed after retry:`, err.message));
-      }, 1500);
+  _sbEnqueue(queueKey, endpoint, options, label) {
+    if (!this.supabaseAvailable) return Promise.resolve();
+    const prev = this._writeQueues.get(queueKey) || Promise.resolve();
+    const task = prev
+      .catch(() => {})
+      .then(async () => {
+        try {
+          await sbFetch(endpoint, options);
+        } catch (firstErr) {
+          await new Promise(r => setTimeout(r, 1500));
+          await sbFetch(endpoint, options);
+        }
+      });
+    const tracked = task.catch(err => {
+      console.error(`[DB] ${label} failed after retry:`, err.message);
+    }).finally(() => {
+      if (this._writeQueues.get(queueKey) === tracked) {
+        this._writeQueues.delete(queueKey);
+      }
     });
+    this._writeQueues.set(queueKey, tracked);
+    return task;
+  }
+
+  _userRow(u) {
+    return {
+      id: u.id,
+      username: u.username,
+      username_key: u.usernameKey,
+      password_hash: u.passwordHash,
+      skin: u.skin,
+      prefs: u.prefs,
+      score: u.score || 0,
+      kos: u.kos || 0,
+      deaths: u.deaths || 0,
+      best_streak: u.bestStreak || 0,
+      created_at: u.createdAt
+    };
   }
 
   _syncUser(u) {
-    if (!this.supabaseAvailable || !u) return;
-    this._sbWrite('sfoth_users?on_conflict=id', {
+    if (!this.supabaseAvailable || !u) return Promise.resolve();
+    return this._sbEnqueue(`user:${u.id}`, 'sfoth_users?on_conflict=id', {
       method: 'POST',
       headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
-      body: JSON.stringify({
-        id: u.id,
-        username: u.username,
-        username_key: u.usernameKey,
-        password_hash: u.passwordHash,
-        skin: u.skin,
-        prefs: u.prefs,
-        score: u.score || 0,
-        kos: u.kos || 0,
-        deaths: u.deaths || 0,
-        best_streak: u.bestStreak || 0,
-        created_at: u.createdAt
-      })
+      body: JSON.stringify(this._userRow(u))
     }, 'syncUser');
   }
 
   _syncSession(token, userId, expiresAt) {
-    if (!this.supabaseAvailable) return;
-    this._sbWrite('sfoth_sessions?on_conflict=token', {
+    if (!this.supabaseAvailable) return Promise.resolve();
+    return this._sbEnqueue(`session:${token}`, 'sfoth_sessions?on_conflict=token', {
       method: 'POST',
       headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
       body: JSON.stringify({ token, user_id: userId, expires_at: expiresAt })
@@ -301,8 +393,8 @@ class Store {
   }
 
   _deleteSession(token) {
-    if (!this.supabaseAvailable) return;
-    this._sbWrite(`sfoth_sessions?token=eq.${encodeURIComponent(token)}`, {
+    if (!this.supabaseAvailable) return Promise.resolve();
+    return this._sbEnqueue(`session:${token}`, `sfoth_sessions?token=eq.${encodeURIComponent(token)}`, {
       method: 'DELETE'
     }, 'deleteSession');
   }
@@ -318,7 +410,7 @@ class Store {
     }
     if (removed) {
       if (this.supabaseAvailable) {
-        this._sbWrite(`sfoth_sessions?expires_at=lt.${now}`, { method: 'DELETE' }, 'pruneExpiredSessions');
+        this._sbEnqueue('sessions:prune', `sfoth_sessions?expires_at=lt.${now}`, { method: 'DELETE' }, 'pruneExpiredSessions');
       }
       this.scheduleSave();
     }
@@ -344,7 +436,7 @@ class Store {
     const token = crypto.randomBytes(32).toString('hex');
     const expiresAt = Date.now() + SESSION_TTL_MS;
     this.data.sessions[token] = { userId, expiresAt };
-    this._syncSession(token, userId, expiresAt);
+    this._syncSession(token, userId, expiresAt).catch(() => {});
     this.scheduleSave();
     return token;
   }
@@ -370,13 +462,13 @@ class Store {
       }
     }
 
-    const id = 'u_' + crypto.randomUUID().slice(0, 12);
+    const id = 'u_' + crypto.randomBytes(12).toString('hex');
     const user = {
       id,
       username: v.name,
       usernameKey: v.key,
       passwordHash,
-      skin: sanitizeSkin(initialSkin),
+      skin: sanitizeSkin(initialSkin, DEFAULT_SKIN, { kos: 0, bestStreak: 0 }),
       prefs: sanitizePrefs({}),
       score: 0,
       kos: 0,
@@ -385,7 +477,21 @@ class Store {
       createdAt: new Date().toISOString()
     };
     this.data.users[id] = user;
-    this._syncUser(user);
+
+    if (this.supabaseAvailable) {
+      try {
+        await sbFetch('sfoth_users', {
+          method: 'POST',
+          headers: { Prefer: 'return=minimal' },
+          body: JSON.stringify(this._userRow(user))
+        });
+      } catch (err) {
+        delete this.data.users[id];
+        console.error('[DB] register insert failed:', err.message);
+        return { ok: false, error: 'Failed to create account. Please try again.' };
+      }
+    }
+
     const token = this.createSession(id);
     this.flush();
     return { ok: true, token, user: this.publicUser(user) };
@@ -405,7 +511,7 @@ class Store {
   logout(token) {
     if (token && this.data.sessions[token]) {
       delete this.data.sessions[token];
-      this._deleteSession(token);
+      this._deleteSession(token).catch(() => {});
       this.scheduleSave();
     }
   }
@@ -417,7 +523,7 @@ class Store {
     const now = Date.now();
     if (sess.expiresAt < now) {
       delete this.data.sessions[token];
-      this._deleteSession(token);
+      this._deleteSession(token).catch(() => {});
       this.scheduleSave();
       return null;
     }
@@ -425,7 +531,7 @@ class Store {
     const renewThreshold = 330 * 24 * 60 * 60 * 1000;
     if (sess.expiresAt - now < renewThreshold) {
       sess.expiresAt = now + SESSION_TTL_MS;
-      this._syncSession(token, sess.userId, sess.expiresAt);
+      this._syncSession(token, sess.userId, sess.expiresAt).catch(() => {});
       this.scheduleSave();
     }
     return this.data.users[sess.userId] || null;
@@ -435,7 +541,7 @@ class Store {
     const user = this.data.users[userId];
     if (!user) return null;
     user.prefs = sanitizePrefs(prefsRaw, user.prefs || DEFAULT_PREFS);
-    this._syncUser(user);
+    this._syncUser(user).catch(() => {});
     this.scheduleSave();
     return this.publicUser(user);
   }
@@ -443,8 +549,9 @@ class Store {
   updateSkin(userId, skinRaw) {
     const user = this.data.users[userId];
     if (!user) return null;
-    user.skin = sanitizeSkin(skinRaw, user.skin || DEFAULT_SKIN);
-    this._syncUser(user);
+    const stats = { kos: user.kos || 0, bestStreak: user.bestStreak || 0 };
+    user.skin = sanitizeSkin(skinRaw, user.skin || DEFAULT_SKIN, stats);
+    this._syncUser(user).catch(() => {});
     this.scheduleSave();
     return this.publicUser(user);
   }
@@ -456,7 +563,7 @@ class Store {
     user.score = (user.score || 0) + Math.max(0, Math.floor(points));
     user.kos = (user.kos || 0) + 1;
     if (currentStreak > (user.bestStreak || 0)) user.bestStreak = currentStreak;
-    this._syncUser(user);
+    this._syncUser(user).catch(() => {});
     this.scheduleSave();
     return this.publicUser(user);
   }
@@ -466,7 +573,7 @@ class Store {
     const user = this.data.users[victimUserId];
     if (!user) return null;
     user.deaths = (user.deaths || 0) + 1;
-    this._syncUser(user);
+    this._syncUser(user).catch(() => {});
     this.scheduleSave();
     return this.publicUser(user);
   }
@@ -494,6 +601,7 @@ module.exports = {
   DEFAULT_PREFS,
   sanitizeSkin,
   sanitizePrefs,
+  isWeaponUnlocked,
   isUsernameAdmin,
   DB_FILE
 };

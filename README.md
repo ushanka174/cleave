@@ -6,7 +6,7 @@ Classic Roblox *Sword Fights on the Heights IV* (R6) 3D arena built with Three.j
 
 - **Authoritative WebSocket Multiplayer** (`server/server.js`)
   - 20 Hz state sync over `/ws` with server-validated PvP sword combat (reach, arc, cooldown, and knockback checks), KO/streak scoring, passive HP regeneration, auto-respawn, and synchronized disappearing-tile timing.
-  - Persistent accounts, 30-day sessions, custom skins, saved preferences, and top-50 all-time leaderboard via **Supabase Postgres** (`server/db.js` + `supabase-schema.sql`), with automatic local JSON fallback (`DATA_DIR/cleave-data.json`) when Supabase env vars are unset.
+  - Persistent accounts, 365-day sliding sessions, custom skins, saved preferences, and top-50 all-time leaderboard via **Supabase Postgres** (`server/db.js` + `supabase-schema.sql`), with automatic local JSON fallback (`DATA_DIR/cleave-data.json`) when Supabase env vars are unset.
   - Built-in rate limiting on auth endpoints (`/api/register`, `/api/login`) and configurable per-IP connection and player caps.
 - **Arena & Mechanisms** (`js/world.js`, `js/textures.js`, `js/vfx.js`)
   - Procedurally built Cleave arena with outward-popping 4×4 Roblox stud textures, stone tiles, spawn decal, courtyard bastions with glowing braziers, Grand Northern Keep, climbing ladders with twin framing rails, disappearing tiles (solid → flicker warning → vanish → respawn), and tilting wobbly plates.
@@ -34,9 +34,9 @@ Classic Roblox *Sword Fights on the Heights IV* (R6) 3D arena built with Three.j
 | Base WalkSpeed | `16` (`1.55×` sprint toggle) |
 | Jump Velocity / Gravity | `50` / `-196.2` |
 | Max HP / Void Death | `100` HP / `Y < -260` |
-| Slash | `12` dmg · `6.2` stud reach · `280 ms` cooldown · `115 ms` hit delay · knockback `14` · `+10` KO pts |
-| Lunge (double-click / tap) | `22` dmg · `8.4` stud reach · `380 ms` cooldown · `105 ms` hit delay · knockback `26` · `+15` KO pts |
-| Streak Bonus | `+5` per step (capped at `+25`) |
+| Slash | `12` dmg · `7.4` stud reach (`2.3` inner, `90°` arc) · `280 ms` cooldown · `90 ms` hit delay · knockback `14` · `+10` KO pts |
+| Lunge (double-click / tap) | `22` dmg · `9.8` stud reach (`2.5` inner, `68.4°` arc) · `380 ms` cooldown · `75 ms` hit delay · knockback `26` · `+15` KO pts |
+| Streak Bonus | `+5` per step (capped at `+25`) · `+150` bounty for KOing a `5+` streak |
 | Passive Regen | `+8` HP/s after `3 s` without taking damage |
 | Respawn Delay | `1.8 s` auto-respawn · `1.0 s` manual respawn cooldown |
 
@@ -89,7 +89,7 @@ The Node server hosts both static frontend files and REST endpoints (CORS enable
 | --- | --- | --- |
 | `GET` | `/health` | Server health, player count, DB mode, and uptime |
 | `POST` | `/api/register` | Create an account (`username` 3–18 chars, `password` min 6 chars) |
-| `POST` | `/api/login` | Sign in and receive a 30-day bearer token |
+| `POST` | `/api/login` | Sign in and receive a 365-day sliding bearer token |
 | `POST` | `/api/logout` | Invalidate the current session token |
 | `GET` | `/api/me` | Fetch the authenticated user's profile and stats |
 | `PUT` | `/api/skin` | Update and live-sync the authenticated user's R6 skin |
@@ -106,6 +106,7 @@ Copy `.env.example` to `.env` and configure as needed:
 | `PORT` | `3000` | HTTP and WebSocket port |
 | `MAX_PLAYERS` | `24` | Maximum concurrent players in the arena |
 | `MAX_CONNS_PER_IP` | `6` | Maximum WebSocket connections per IP |
+| `TRUST_PROXY_HOPS` | `0` (`1` on Render) | Number of trusted reverse-proxy hops for `X-Forwarded-For` |
 | `DATA_DIR` | `./data` | Directory for local JSON fallback (`cleave-data.json`) |
 | `ADMIN_USERNAMES` | *(empty)* | Comma-separated usernames granted admin powers |
 | `SUPABASE_URL` | *(empty)* | Supabase project URL for persistent Postgres storage |
@@ -130,17 +131,29 @@ cleave/
 ├── css/
 │   └── style.css               # HUD, nameplates, leaderboard, chat bubbles, mobile controls
 └── js/
-    ├── audio.js                # Web Audio SFX manager + looping OST
+    ├── audio.js                # Web Audio SFX manager + reverb
+    ├── music.js                # Looping procedural OST engine (reads config/ost.json)
+    ├── config.js               # Centralized loader for config/*.json & map JSON
     ├── textures.js             # Outward-popping 4×4 Roblox studs, stone tiles & spawn decal
     ├── rig.js                  # Procedural R6 rig, sword, face decal, accessories & animations
     ├── vfx.js                  # Slash smear, lunge streak, sparks, dust & smite FX
+    ├── skybox.js               # 6-sided seamless CubeTexture skybox & PMREM reflections
     ├── ragdoll.js              # Verlet particle-and-constraint R6 death ragdoll physics
-    ├── world.js                # Scene, lighting, Cleave map, mechanisms & outfit presets
+    ├── world.js                # Scene, lighting, Sunspire Keep map loader & mechanisms
     ├── physics.js              # Classic Roblox physics (-196.2 / 50 / 16), sprint, climb & 3D fly
     ├── camera.js               # Third-person camera with spring-arm collision & sprint FOV
     ├── combat.js               # Shared combat constants & floating damage numbers
+    ├── postfx.js               # Zero-CDN bloom, ACES color grading & vignette
+    ├── voice.js                # Zero-dependency WebRTC proximity voice chat
     ├── net.js                  # WebSocket client, interpolation, accounts, skins & admin sync
     └── main.js                 # UI/HUD, customization pickers, input binding & game loop
+├── config/
+│   ├── combat.json             # Single source of truth for slash/lunge tuning (client + server)
+│   ├── cosmetics.json          # Weapon skin visuals and KO/streak unlock requirements
+│   ├── graphics.json           # Fast / Balanced / High graphics presets
+│   └── ost.json                # Procedural soundtrack chord progression & melody
+└── maps/
+    └── sunspire_keep.json      # Arena geometry, ladders, braziers, banners & pickups
 ```
 
 ## Running Locally

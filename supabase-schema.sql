@@ -3,7 +3,7 @@ create table if not exists public.sfoth_users (
   username text not null,
   username_key text not null unique,
   password_hash text not null,
-  skin jsonb not null default '{"head":"#fcd5b5","torso":"#dc2626","leftArm":"#fcd5b5","rightArm":"#fcd5b5","leftLeg":"#1e293b","rightLeg":"#1e293b","face":"smile","hat":"none","back":"none"}'::jsonb,
+  skin jsonb not null default '{"head":"#fcd5b5","torso":"#dc2626","leftArm":"#fcd5b5","rightArm":"#fcd5b5","leftLeg":"#1e293b","rightLeg":"#1e293b","face":"smile","hat":"none","back":"none","weapon":"classic"}'::jsonb,
   prefs jsonb not null default '{"autoJumpMode":"auto","forceShowJoy":false,"muted":false,"camDist":16}'::jsonb,
   score bigint not null default 0,
   kos bigint not null default 0,
@@ -14,10 +14,10 @@ create table if not exists public.sfoth_users (
 
 -- Keep defaults aligned when re-running on an existing database
 alter table public.sfoth_users
-  alter column skin set default '{"head":"#fcd5b5","torso":"#dc2626","leftArm":"#fcd5b5","rightArm":"#fcd5b5","leftLeg":"#1e293b","rightLeg":"#1e293b","face":"smile","hat":"none","back":"none"}'::jsonb,
+  alter column skin set default '{"head":"#fcd5b5","torso":"#dc2626","leftArm":"#fcd5b5","rightArm":"#fcd5b5","leftLeg":"#1e293b","rightLeg":"#1e293b","face":"smile","hat":"none","back":"none","weapon":"classic"}'::jsonb,
   alter column prefs set default '{"autoJumpMode":"auto","forceShowJoy":false,"muted":false,"camDist":16}'::jsonb;
 
--- Backfill new skin fields (face, hat, back) on legacy accounts without overwriting existing choices
+-- Backfill new skin fields (face, hat, back, weapon) on legacy accounts without overwriting existing choices
 update public.sfoth_users
 set skin = jsonb_build_object(
   'head', '#fcd5b5',
@@ -28,12 +28,14 @@ set skin = jsonb_build_object(
   'rightLeg', '#1e293b',
   'face', 'smile',
   'hat', 'none',
-  'back', 'none'
+  'back', 'none',
+  'weapon', 'classic'
 ) || coalesce(skin, '{}'::jsonb)
 where skin is null
    or not (skin ? 'face')
    or not (skin ? 'hat')
-   or not (skin ? 'back');
+   or not (skin ? 'back')
+   or not (skin ? 'weapon');
 
 -- Backfill default prefs keys on legacy accounts without overwriting existing choices
 update public.sfoth_users
