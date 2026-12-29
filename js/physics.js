@@ -125,7 +125,10 @@
         moveZ = cFZ * f + cRZ * s;
         const mLen = Math.hypot(moveX, moveZ);
         if (mLen > 0.0001) { moveX /= mLen; moveZ /= mLen; }
-        player.targetYaw = Math.atan2(moveX, moveZ);
+        if (!player.shiftLock) player.targetYaw = Math.atan2(moveX, moveZ);
+      }
+      if (player.shiftLock && !player.climbing && !player.frozen) {
+        player.targetYaw = camState.yaw + Math.PI;
       }
 
       // Decay lunge / knockback impulse smoothly
