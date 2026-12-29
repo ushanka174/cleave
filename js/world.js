@@ -87,7 +87,7 @@
     let _cullFrame = 0;
     window.__cullStats = { tested: 0, frustumCulled: 0, occluded: 0, visible: 0 };
 
-    function buildSFOTHMap() {
+    function buildSFOTHMap(mapData) {
       // Warm sunset lighting harmonized with the fiery crimson-gold skybox
       scene.add(new THREE.HemisphereLight(0xffb88c, 0x5c3622, 0.98));
       const sun = new THREE.DirectionalLight(0xffdfb0, 1.24);
@@ -109,148 +109,7 @@
       rimLight.position.set(-70, 38, -60);
       scene.add(rimLight);
 
-      // --- TRUE ROBLOX-STYLE 6-SIDED CUBEMAP SKYBOX (zero circle/sphere distortion!) ---
-      function buildRobloxSkyboxCube() {
-        const size = 256;
-        const sunDir = SUN_OFFSET.clone().normalize();
-        const faces = [];
-
-        const hash2 = (x, y) => {
-          const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
-          return n - Math.floor(n);
-        };
-        const noise2 = (x, y) => {
-          const ix = Math.floor(x), iy = Math.floor(y);
-          const fx = x - ix, fy = y - iy;
-          const ux = fx * fx * (3 - 2 * fx);
-          const uy = fy * fy * (3 - 2 * fy);
-          const a = hash2(ix, iy);
-          const b = hash2(ix + 1, iy);
-          const c = hash2(ix, iy + 1);
-          const d = hash2(ix + 1, iy + 1);
-          return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
-        };
-        const fbm = (x, y) => {
-          let v = 0, amp = 0.5;
-          for (let i = 0; i < 4; i++) {
-            v += amp * noise2(x, y);
-            x *= 2.04; y *= 2.04; amp *= 0.5;
-          }
-          return v;
-        };
-
-        const faceDirs = [
-          (u, v) => [ 1, -v, -u], // +X (right)
-          (u, v) => [-1, -v,  u], // -X (left)
-          (u, v) => [ u,  1,  v], // +Y (top)
-          (u, v) => [ u, -1, -v], // -Y (bottom)
-          (u, v) => [ u, -v,  1], // +Z (front)
-          (u, v) => [-u, -v, -1]  // -Z (back)
-        ];
-
-        const lerp = (a, b, t) => a + (b - a) * t;
-        const clamp01 = (x) => x < 0 ? 0 : (x > 1 ? 1 : x);
-
-        for (let f = 0; f < 6; f++) {
-          const c = document.createElement('canvas');
-          c.width = size; c.height = size;
-          const ctx = c.getContext('2d');
-          const img = ctx.createImageData(size, size);
-          const data = img.data;
-          const dirFn = faceDirs[f];
-
-          for (let py = 0; py < size; py++) {
-            const v = ((py + 0.5) / size) * 2 - 1;
-            for (let px = 0; px < size; px++) {
-              const u = ((px + 0.5) / size) * 2 - 1;
-              const raw = dirFn(u, v);
-              const len = Math.sqrt(raw[0] * raw[0] + raw[1] * raw[1] + raw[2] * raw[2]);
-              const dx = raw[0] / len, dy = raw[1] / len, dz = raw[2] / len;
-
-              let r, g, b;
-              if (dy >= 0) {
-                const h = Math.pow(clamp01(dy), 0.55);
-                if (h < 0.32) {
-                  const t = h / 0.32;
-                  r = lerp(255, 224, t);
-                  g = lerp(176, 86, t);
-                  b = lerp(74, 34, t);
-                } else {
-                  const t = (h - 0.32) / 0.68;
-                  r = lerp(224, 52, t);
-                  g = lerp(86, 18, t);
-                  b = lerp(34, 24, t);
-                }
-              } else {
-                const t = clamp01(-dy * 1.45);
-                r = lerp(255, 118, t);
-                g = lerp(176, 48, t);
-                b = lerp(74, 28, t);
-              }
-
-              const horizon = Math.exp(-Math.abs(dy) * 7.5);
-              r += horizon * 32;
-              g += horizon * 24;
-              b += horizon * 6;
-
-              if (dy > 0.03) {
-                const invY = 1.0 / (dy + 0.16);
-                const cx = dx * invY * 0.95;
-                const cz = dz * invY * 0.95;
-                const cl = fbm(cx * 1.6 + 4.2, cz * 1.6 - 1.7);
-                const clMask = clamp01((cl - 0.48) * 3.4) * clamp01((dy - 0.03) * 7.0);
-                const sunAlign = Math.max(0, dx * sunDir.x + dy * sunDir.y + dz * sunDir.z);
-                const cr = lerp(164, 255, Math.pow(sunAlign, 1.5));
-                const cg = lerp(74, 214, Math.pow(sunAlign, 1.8));
-                const cb = lerp(66, 148, Math.pow(sunAlign, 2.0));
-                r = lerp(r, cr, clMask * 0.72);
-                g = lerp(g, cg, clMask * 0.72);
-                b = lerp(b, cb, clMask * 0.72);
-              }
-
-              const sDot = dx * sunDir.x + dy * sunDir.y + dz * sunDir.z;
-              if (sDot > 0) {
-                const halo = Math.pow(sDot, 16) * 0.55 + Math.pow(sDot, 128) * 0.75;
-                r += halo * 255;
-                g += halo * 195;
-                b += halo * 110;
-                if (sDot > 0.9965) {
-                  const disc = clamp01((sDot - 0.9965) / 0.0018);
-                  r = lerp(r, 255, disc);
-                  g = lerp(g, 248, disc);
-                  b = lerp(b, 218, disc);
-                }
-              }
-
-              const idx = (py * size + px) * 4;
-              data[idx]     = Math.min(255, Math.max(0, r));
-              data[idx + 1] = Math.min(255, Math.max(0, g));
-              data[idx + 2] = Math.min(255, Math.max(0, b));
-              data[idx + 3] = 255;
-            }
-          }
-          ctx.putImageData(img, 0, 0);
-          faces.push(c);
-        }
-
-        const cubeTex = new THREE.CubeTexture(faces);
-        cubeTex.encoding = THREE.sRGBEncoding;
-        cubeTex.needsUpdate = true;
-        return cubeTex;
-      }
-
-      const skyCubeTex = buildRobloxSkyboxCube();
-      scene.background = skyCubeTex;
-      if (typeof THREE.PMREMGenerator !== 'undefined' && renderer) {
-        try {
-          const pmrem = new THREE.PMREMGenerator(renderer);
-          pmrem.compileCubemapShader();
-          const envRT = pmrem.fromCubemap(skyCubeTex);
-          if (scene.environment && scene.environment.dispose) scene.environment.dispose();
-          scene.environment = envRT.texture;
-          pmrem.dispose();
-        } catch (_) {}
-      }
+      if (typeof applyRobloxSkybox === 'function') applyRobloxSkybox(scene, renderer, SUN_OFFSET);
 
       // Build verified multi-tier Sky-Citadel arena structure
       // Preserves user's outward-popping 4x4 stud texture, all 6 safe server spawn points at Y=0,
@@ -329,191 +188,32 @@
         bannerCoords.push({ x, topY, z, rotY, w, h, hex });
       };
 
-      // =====================================================================
-      // SUNSPIRE KEEP — Monumental Multi-Tier Roblox SFOTH Sky Citadel
-      // All 6 server SPAWN_POINTS sit completely open & safe at exact Y = 0!
-      // =====================================================================
-
-      // Helper: crenellated parapet row
-      const addCrenels = (cx, y, cz, count, spacing, alongX, w, h, d, col = PAL.trim) => {
-        for (let i = 0; i < count; i++) {
-          const off = (i - (count - 1) / 2) * spacing;
-          addBox(alongX ? cx + off : cx, y, alongX ? cz : cz + off, w, h, d, col);
+      // Load arena layout declaratively from maps/sunspire_keep.json (zero hardcoded geometry!)
+      const md = mapData || { blocks: [], ladders: [], braziers: [], banners: [], pickups: [], shafts: [] };
+      if (Array.isArray(md.blocks)) {
+        for (let i = 0; i < md.blocks.length; i++) {
+          const b = md.blocks[i];
+          addBox(b.cx, b.cy, b.cz, b.w, b.h, b.d, b.hex, b.alpha !== undefined ? b.alpha : 1, b);
         }
-      };
-
-      // Helper: tapered floating island underside
-      const addIslandBase = (cx, topY, cz, w, d) => {
-        addBox(cx, topY - 4.0, cz, w * 0.80, 4.0, d * 0.80, PAL.dark);
-        addBox(cx, topY - 8.0, cz, w * 0.56, 4.0, d * 0.56, PAL.earth);
-        addBox(cx, topY - 12.5, cz, w * 0.30, 5.0, d * 0.30, PAL.dark);
-      };
-
-      // Helper: tall architectural column with pedestal & gold capital
-      const addColumn = (x, baseY, z, height, width = 3.6, withBrazier = false, light = false) => {
-        addBox(x, baseY + 0.9, z, width + 1.8, 1.8, width + 1.8, PAL.slate);
-        addBox(x, baseY + 1.8 + height / 2, z, width, height, width, PAL.stone);
-        addBox(x, baseY + 1.8 + height + 0.7, z, width + 2.0, 1.4, width + 2.0, PAL.gold);
-        if (withBrazier) addBrazier(x, baseY + 1.8 + height + 1.4, z, light, 1.05);
-      };
-
-      // --- 1. CENTRAL DUEL COURT (Y = 0, 76x76 stepped plaza with corner obelisks & arches) ---
-      addBox(0, -1.5, 0, 76, 3.0, 76, PAL.deck, 1, { isDeck: true });
-      // Stepped beveled under-plaza plunging into the sunset mist
-      addBox(0, -5.0, 0, 66, 4.0, 66, PAL.dark);
-      addBox(0, -9.5, 0, 50, 5.0, 50, PAL.earth);
-      addBox(0, -15.0, 0, 32, 6.0, 32, PAL.dark);
-      addBox(0, -34.0, 0, 16, 32.0, 16, PAL.earth);
-
-      // Corner bastion towers with layered roofs, gold spires & blazing braziers
-      [[-32, -32], [32, -32], [-32, 32], [32, 32]].forEach(([bx, bz], i) => {
-        addBox(bx, -16.0, bz, 10, 32, 10, PAL.stone);
-        addBox(bx, 1.0, bz, 14, 2.0, 14, PAL.slate);
-        addColumn(bx, 2.0, bz, 10.5, 4.2, true, i < 2);
-        // Hanging corner crimson banners facing inward
-        const ang = Math.atan2(-bx, -bz);
-        addBanner(bx + Math.sin(ang) * 2.8, 10.8, bz + Math.cos(ang) * 2.8, ang, 3.0, 7.6, i % 2 === 0 ? PAL.crimson : PAL.gold);
-      });
-
-      // Low stepped parapets flanking the 4 wide open cardinal exits
-      [-1, 1].forEach(s => {
-        addBox(s * 36.8, 0.7, 20, 2.6, 1.4, 14, PAL.trim);
-        addBox(s * 36.8, 0.7, -20, 2.6, 1.4, 14, PAL.trim);
-        addBox(20, 0.7, s * 36.8, 14, 1.4, 2.6, PAL.trim);
-        addBox(-20, 0.7, s * 36.8, 14, 1.4, 2.6, PAL.trim);
-      });
-
-      // --- 2. NORTH: THE GRAND SUNSPIRE CITADEL (Z = +38 .. +132, rises to Y = 16) ---
-      // Vaulted stone bridge with twin gold-trimmed guard rails
-      addBox(0, -1.0, 52, 22, 2.0, 28, PAL.stone);
-      addBox(-10.2, 1.1, 52, 1.8, 2.2, 26, PAL.trim);
-      addBox( 10.2, 1.1, 52, 1.8, 2.2, 26, PAL.trim);
-      addCrenels(-10.2, 2.8, 52, 4, 7.2, false, 2.2, 1.4, 2.6, PAL.stone);
-      addCrenels( 10.2, 2.8, 52, 4, 7.2, false, 2.2, 1.4, 2.6, PAL.stone);
-      addBox(0, -5.5, 52, 16, 7.0, 10, PAL.dark, 1, { decorOnly: true });
-
-      // Double terraced grand staircase up to the Sunspire Throne Deck (Y = 12)
-      for (let i = 0; i < 4; i++) {
-        addBox(0, 1.0 + i * 2.5, 68 + i * 5.2, 24 - i * 1.2, 2.2, 6.0, i % 2 === 0 ? PAL.stone : PAL.trim);
       }
-      // Flanking triumphal staircase columns
-      [-14, 14].forEach(sx => addColumn(sx, 0, 68, 16, 4.0, true, false));
-
-      // Main Sunspire Citadel Throne Deck (Y = 12)
-      addBox(0, 10.5, 106, 62, 3.0, 44, PAL.deck, 1, { isDeck: true });
-      addIslandBase(0, 9.0, 106, 56, 38);
-      // Side battlements along the throne deck
-      addCrenels(-29, 13.0, 106, 5, 8.8, false, 2.6, 2.4, 4.0, PAL.stone);
-      addCrenels( 29, 13.0, 106, 5, 8.8, false, 2.6, 2.4, 4.0, PAL.stone);
-
-      // Monumental Twin Keep Towers + 2-Tier Triumphal Archway
-      [-20, 20].forEach(tx => {
-        addBox(tx, 25.0, 120, 11, 26, 11, PAL.stone);
-        addBox(tx, 38.8, 120, 13.5, 1.8, 13.5, PAL.gold);
-        addBox(tx, 41.0, 120, 10.0, 2.6, 10.0, PAL.crimson);
-        addBox(tx, 43.2, 120, 6.5, 2.0, 6.5, PAL.gold);
-        addBrazier(tx, 44.2, 120, true, 1.25);
-        addBanner(tx, 34.0, 114.2, 0, 4.0, 11.0, PAL.crimson);
-      });
-      // Lower & upper arch lintels spanning the towers
-      addBox(0, 31.0, 120, 30, 3.4, 6.4, PAL.stone);
-      addBox(0, 34.0, 120, 28, 2.6, 5.2, PAL.crimson);
-      addBox(0, 36.6, 120, 16, 2.4, 4.4, PAL.gold);
-      addBanner(0, 32.6, 116.8, 0, 5.2, 12.5, PAL.gold);
-      // Raised gold Throne Dais inside the Keep
-      addBox(0, 12.8, 112, 18, 1.6, 12, PAL.slate);
-      addBox(0, 14.3, 114, 10, 1.4, 6, PAL.gold);
-
-      // --- 3. SOUTH: EMBER GATEHOUSE & CHASM CROSSING (Z = -38 .. -118, Y = 8) ---
-      // Dramatic split crossing: narrow center duel beam + twin flanking stair-bridges
-      addBox(0, -0.8, -53, 5.6, 1.6, 32, PAL.slate);
-      [-18, 18].forEach(sx => {
-        addBox(sx, -0.4, -44, 10, 1.8, 14, PAL.stone);
-        addBox(sx, 2.0, -54, 10, 1.8, 12, PAL.trim);
-        addBox(sx, 4.4, -64, 10, 1.8, 12, PAL.stone);
-        addBox(sx, 6.8, -72, 10, 1.8, 8, PAL.trim);
-      });
-      // Fortified Gatehouse Deck (Y = 8.0) — hosts Ghost Blade pedestal at (0, 8.0, -90)
-      addBox(0, 6.5, -94, 62, 3.0, 42, PAL.deck, 1, { isDeck: true });
-      addIslandBase(0, 5.0, -94, 54, 36);
-      addCrenels(-29, 9.0, -94, 4, 9.6, false, 2.6, 2.2, 4.2, PAL.stone);
-      addCrenels( 29, 9.0, -94, 4, 9.6, false, 2.6, 2.2, 4.2, PAL.stone);
-      // Twin Gatehouse Watchtowers + bridge banner
-      [-18, 18].forEach(gx => {
-        addBox(gx, 18.0, -108, 9.5, 20, 9.5, PAL.stone);
-        addBox(gx, 28.8, -108, 11.8, 1.6, 11.8, PAL.gold);
-        addBrazier(gx, 29.6, -108, false, 1.15);
-      });
-      addBox(0, 24.5, -108, 28, 3.2, 5.6, PAL.crimson);
-      addBox(0, 27.0, -108, 14, 1.8, 4.2, PAL.gold);
-      addBanner(0, 23.2, -104.8, Math.PI, 4.6, 9.8, PAL.gold);
-
-      // --- 4. EAST: SKY COLOSSEUM & GRAVITY TERRACE (X = +38 .. +128, Y = 4) ---
-      addBox(48, 0.2, 0, 22, 2.0, 16, PAL.stone);
-      addBox(58, 2.2, 0, 10, 2.0, 16, PAL.trim);
-      // Wide Colosseum Arena Deck (Y = 4.0) — hosts Gravity Coil pedestal at (84, 4.0, 0)
-      addBox(86, 2.5, 0, 52, 3.0, 56, PAL.deck, 1, { isDeck: true });
-      addIslandBase(86, 1.0, 0, 46, 50);
-      // 8 towering classical stone columns encircling the Colosseum!
-      [
-        [106, -20], [106, -7], [106, 7], [106, 20],
-        [72, -23], [92, -23], [72, 23], [92, 23]
-      ].forEach(([cx, cz], idx) => {
-        addColumn(cx, 4.0, cz, 15, 3.4, idx === 0 || idx === 3, false);
-      });
-      // Overhead gold Colosseum cornice beams
-      addBox(106, 22.0, 0, 4.6, 2.4, 46, PAL.gold);
-      addBox(82, 22.0, -23, 28, 2.4, 4.6, PAL.gold);
-      addBox(82, 22.0,  23, 28, 2.4, 4.6, PAL.gold);
-
-      // --- 5. WEST: OBSIDIAN FOUNDRY & DISAPPEARING GAUNTLET (X = -38 .. -128, Y = 4) ---
-      // 4 staggered classic SFOTH disappearing crimson tiles + flanking wobbly gold plate
-      for (let i = 0; i < 4; i++) {
-        addBox(-42 - i * 6.4, 0.4 + i * 0.75, 0, 5.8, 1.6, 11, PAL.crimson, 0.92, { isDisappear: true });
+      if (Array.isArray(md.ladders)) {
+        for (let i = 0; i < md.ladders.length; i++) {
+          const ld = md.ladders[i];
+          addLadder(ld.cx, ld.cz, ld.yStart, ld.yEnd, ld.axis);
+        }
       }
-      addBox(-51, 1.6, -15, 11, 1.3, 11, PAL.gold, 1, { isWobbly: true });
-      // Obsidian Foundry Deck (Y = 4.0) — hosts Speed Coil pedestal at (-84, 4.0, 0)
-      addBox(-86, 2.5, 0, 52, 3.0, 56, PAL.deck, 1, { isDeck: true });
-      addIslandBase(-86, 1.0, 0, 46, 50);
-      // Twin dramatic dark iron smokestack pylons with blazing furnace tops
-      [[-106, -16], [-106, 16]].forEach(([fx, fz]) => {
-        addBox(fx, 13.0, fz, 7.5, 18, 7.5, PAL.dark);
-        addBox(fx, 22.8, fz, 9.5, 1.8, 9.5, PAL.crimson);
-        addBrazier(fx, 23.7, fz, false, 1.2);
-      });
-      addBox(-106, 17.5, 0, 4.2, 3.0, 26, PAL.iron);
-      addBanner(-103.5, 16.0, 0, Math.PI / 2, 3.8, 8.8, PAL.crimson);
-
-      // --- 6. FOUR CORNER SKY-ISLANDS & TRANSLUCENT GLASS SKYWALK LOOPS ---
-      [
-        { x:  68, y:  9, z:  68, s:  1 },
-        { x: -68, y:  9, z:  68, s: -1 },
-        { x:  68, y:  8, z: -68, s:  1 },
-        { x: -68, y:  8, z: -68, s: -1 }
-      ].forEach(is => {
-        addBox(is.x, is.y - 1.2, is.z, 24, 2.4, 24, PAL.stone);
-        addIslandBase(is.x, is.y - 2.4, is.z, 20, 20);
-        addBox(is.x, is.y + 0.35, is.z, 7, 0.7, 7, PAL.gold, 1, { decorOnly: true });
-        addColumn(is.x + is.s * 8, is.y, is.z + (is.z > 0 ? 8 : -8), 9, 2.8, true, false);
-        // Clean translucent glass stepping bridge linking toward East/West wings
-        addBox(is.x + (is.s * 6), (is.y + 4) * 0.5, is.z * 0.58, 10, 1.2, 16, PAL.glass, 0.60);
-      });
-
-      // --- 7. UNDER-COURT VAULT CATWALK (Y = -16, flanking route with flush ladders up to Y = 0) ---
-      addBox(0, -17.0, 0, 14, 2.0, 88, PAL.dark, 1, { isDeck: true });
-      addBox(0, -17.0, 0, 32, 2.0, 26, PAL.stone, 1, { isDeck: true });
-      addLadder(0, 38.45, -16.0, 0.0, 'x');
-      addLadder(0, -38.45, -16.0, 0.0, 'x');
-
-      // --- 8. DISTANT FLOATING CITADEL MONOLITHS (framing the fiery Roblox skybox) ---
-      [
-        [-152, -14, -148, 18, 46, 18, PAL.dark],
-        [ 156, -18, -142, 20, 50, 20, PAL.earth],
-        [-164,   6,  124, 20, 58, 20, PAL.stone],
-        [ 168,  10,  128, 20, 54, 20, PAL.dark],
-        [   0, -28,  208, 34, 68, 20, PAL.dark],
-        [   0, -26, -204, 32, 62, 20, PAL.earth]
-      ].forEach(([x, y, z, w, h, d, col]) => addBox(x, y, z, w, h, d, col, 1, { decorOnly: true }));
+      if (Array.isArray(md.braziers)) {
+        for (let i = 0; i < md.braziers.length; i++) {
+          const br = md.braziers[i];
+          addBrazier(br.x, br.baseY, br.z, Boolean(br.withLight), br.scale !== undefined ? br.scale : 1);
+        }
+      }
+      if (Array.isArray(md.banners)) {
+        for (let i = 0; i < md.banners.length; i++) {
+          const bn = md.banners[i];
+          addBanner(bn.x, bn.topY, bn.z, bn.rotY || 0, bn.w || 3.2, bn.h || 8.5, bn.hex || PAL.crimson);
+        }
+      }
 
       // Instantiate meshes & physics platforms from original block list
       // Golden rule: merge static opaque same-material blocks into single draw calls while keeping platforms[] AABBs intact.
@@ -974,11 +674,10 @@
 
 
       // --- ARENA POWER-UP PEDESTALS (draws fights across expanded outer islands) ---
-      const pickupDefs = [
-        { type: 'speed', label: 'Speed Coil', color: 0x38bdf8, x: -84, y: 4.0, z: 0, respawn: 24, dur: 10 },
-        { type: 'jump',  label: 'Gravity Coil', color: 0x22d3ee, x: 84,  y: 4.0, z: 0, respawn: 24, dur: 12 },
-        { type: 'ghost', label: 'Ghost Blade',  color: 0xa855f7, x: 0,   y: 8.0, z: -90, respawn: 30, dur: 8 }
-      ];
+      const pickupDefs = (Array.isArray(md.pickups) ? md.pickups : []).map(pd => ({
+        ...pd,
+        color: typeof pd.color === 'string' ? parseInt(pd.color, 16) : pd.color
+      }));
       pickupDefs.forEach((pd, i) => {
         const g = new THREE.Group();
         g.position.set(pd.x, pd.y, pd.z);

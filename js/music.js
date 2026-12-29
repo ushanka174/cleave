@@ -3,8 +3,8 @@
 (function () {
   'use strict';
 
-  const BPM = 118;
-  const STEP_SEC = (60 / BPM) / 4; // 16th note duration
+  let BPM = 118;
+  let STEP_SEC = (60 / BPM) / 4; // 16th note duration
   const LOOKAHEAD_SEC = 0.14;
   const TICK_MS = 25;
 
@@ -13,7 +13,7 @@
   // 8-bar progression in D minor (MIDI roots & triads/7ths)
   // Bars 0-3: Dm - Bb - C - Am  (Tension / Verse)
   // Bars 4-7: Dm - Bb - F - A7  (Heroic / Duel Chorus)
-  const CHORDS = [
+  let CHORDS = [
     { root: 38, notes: [50, 53, 57, 62] }, // Dm
     { root: 34, notes: [46, 50, 53, 58] }, // Bb
     { root: 36, notes: [48, 52, 55, 60] }, // C
@@ -25,10 +25,10 @@
   ];
 
   // 16th-note arp index patterns into chord.notes (0..3)
-  const ARP_PATTERN = [0, 2, 1, 3, 2, 3, 1, 2, 0, 1, 2, 3, 2, 1, 3, 2];
+  let ARP_PATTERN = [0, 2, 1, 3, 2, 3, 1, 2, 0, 1, 2, 3, 2, 1, 3, 2];
 
   // Heroic lead melody (8 bars x 16 steps; null = rest)
-  const MELODY = [
+  let MELODY = [
     // Bar 0 (Dm)
     62, null, null, null, 65, null, 69, null, 67, null, 65, null, 62, null, null, null,
     // Bar 1 (Bb)
@@ -70,6 +70,24 @@
     nextNoteTime: 0,
     step: 0, // 0..127 (8 bars of 16th notes)
     volume: 0.24,
+
+    loadConfig(cfg) {
+      if (!cfg || typeof cfg !== 'object') return;
+      if (typeof cfg.bpm === 'number' && cfg.bpm > 40 && cfg.bpm < 240) {
+        BPM = cfg.bpm;
+        STEP_SEC = (60 / BPM) / 4;
+        if (this.delayNode && this.ctx) {
+          this.delayNode.delayTime.setValueAtTime(STEP_SEC * 3, this.ctx.currentTime);
+        }
+      }
+      if (typeof cfg.volume === 'number') {
+        this.volume = cfg.volume;
+        this.syncVolume();
+      }
+      if (Array.isArray(cfg.chords) && cfg.chords.length) CHORDS = cfg.chords;
+      if (Array.isArray(cfg.arpPattern) && cfg.arpPattern.length) ARP_PATTERN = cfg.arpPattern;
+      if (Array.isArray(cfg.melody) && cfg.melody.length) MELODY = cfg.melody;
+    },
 
     _ensureGraph() {
       if (this.ctx && this.masterGain) return true;

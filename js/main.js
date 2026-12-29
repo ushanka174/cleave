@@ -144,17 +144,20 @@
         gqb.textContent = labels[mode];
         gqb.classList.toggle('active', mode === 'fast');
       }
+      const gp = (typeof GameConfig !== 'undefined' && GameConfig.graphics && GameConfig.graphics[mode]) ? GameConfig.graphics[mode] : null;
       if (renderer) {
         const rawDpr = window.devicePixelRatio || 1;
-        const targetDpr = mode === 'fast' ? Math.min(rawDpr, 1.5) : (mode === 'balanced' ? Math.min(rawDpr, 2.0) : rawDpr);
+        const cap = gp ? gp.dprCap : (mode === 'fast' ? 1.5 : (mode === 'balanced' ? 2.0 : 0));
+        const targetDpr = cap > 0 ? Math.min(rawDpr, cap) : rawDpr;
         renderer.setPixelRatio(targetDpr);
         renderer.setSize(window.innerWidth, window.innerHeight);
-        renderer.shadowMap.type = mode === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
-        renderer.shadowMap.autoUpdate = (mode === 'high');
+        const soft = gp ? Boolean(gp.shadowSoft) : (mode === 'high');
+        renderer.shadowMap.type = soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+        renderer.shadowMap.autoUpdate = gp ? (gp.shadowStride <= 1) : (mode === 'high');
         renderer.shadowMap.needsUpdate = true;
       }
       if (typeof PostFX !== 'undefined') {
-        PostFX.enabled = (mode === 'high');
+        PostFX.enabled = gp ? Boolean(gp.postFx) : (mode === 'high');
         if (PostFX.enabled && PostFX.ready) PostFX.resize(window.innerWidth, window.innerHeight);
       }
       if (typeof setWorldQuality === 'function') {
@@ -1163,7 +1166,7 @@
           b.type = 'button';
           b.className = 'hud-btn !min-h-[26px] !px-1 !text-[10px]';
           b.setAttribute(attr, item.id);
-          const req = (field === 'weapon') ? ({ frost: { kos: 5, label: '5 KO' }, emerald: { kos: 15, label: '15 KO' }, sunblade: { streak: 3, label: '3 ST' }, void: { kos: 50, label: '50 KO' } }[item.id] || null) : null;
+          const req = (field === 'weapon' && item.unlock) ? item.unlock : null;
           const u = (typeof NetClient !== 'undefined' && NetClient.user) ? NetClient.user : null;
           const myKos = u ? (u.kos || 0) : 0;
           const myBest = u ? (u.bestStreak || 0) : 0;
@@ -1389,9 +1392,17 @@
       initR6Assets();
       initSwordAsset();
 
-      _setLoading(30, 'Constructing arena geometry...');
+      _setLoading(26, 'Loading game configs & map...');
       await _yieldFrame();
-      buildSFOTHMap();
+      let mapData = null;
+      if (typeof GameConfig !== 'undefined') {
+        const cfg = await GameConfig.loadAll('maps/sunspire_keep.json');
+        mapData = cfg.map;
+      }
+
+      _setLoading(36, 'Constructing arena geometry...');
+      await _yieldFrame();
+      buildSFOTHMap(mapData);
 
       _setLoading(52, 'Preparing renderer & quality...');
       await _yieldFrame();

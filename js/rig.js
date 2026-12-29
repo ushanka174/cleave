@@ -51,6 +51,27 @@
     const VALID_BACKS = new Set(BACK_ACCESSORIES.map(a => a.id));
     const VALID_WEAPONS = new Set(WEAPON_SKINS.map(w => w.id));
     const _weaponMatCache = new Map();
+    function applyWeaponSkinsConfig(list) {
+      if (!Array.isArray(list) || !list.length) return;
+      const parseHex = (v) => typeof v === 'string' ? parseInt(v, 16) : v;
+      WEAPON_SKINS.length = 0;
+      VALID_WEAPONS.clear();
+      _weaponMatCache.clear();
+      list.forEach(item => {
+        const entry = {
+          ...item,
+          blade: parseHex(item.blade),
+          emissive: parseHex(item.emissive),
+          guard: parseHex(item.guard),
+          trim: parseHex(item.trim),
+          grip: parseHex(item.grip),
+          trailCore: parseHex(item.trailCore),
+          trailGlow: parseHex(item.trailGlow)
+        };
+        WEAPON_SKINS.push(entry);
+        VALID_WEAPONS.add(entry.id);
+      });
+    }
     function getWeaponSkin(id) {
       return WEAPON_SKINS.find(w => w.id === id) || WEAPON_SKINS[0];
     }
