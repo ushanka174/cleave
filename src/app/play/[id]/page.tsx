@@ -7,6 +7,7 @@ import { GameCanvas } from "@/components/play/GameCanvas";
 import { GameChat } from "@/components/play/GameChat";
 import { PlayerHud } from "@/components/play/PlayerHud";
 import { DEFAULT_BASEPLATE_SCENE } from "@/lib/default-scene";
+import { getOrCreateGuestIdentity, type PlayerIdentity } from "@/lib/guest";
 import type { SceneData } from "@/types/scene";
 import type { AvatarSkin } from "@/engine/playerRig";
 
@@ -26,18 +27,26 @@ function PlayViewport() {
   const { id } = useParams<{ id: string }>();
   const [sceneData, setSceneData] = useState<SceneData | null>(null);
   const [skin, setSkin] = useState<AvatarSkin>(FALLBACK_SKIN);
+  const [localIdentity, setLocalIdentity] = useState<PlayerIdentity | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [chatBubble, setChatBubble] = useState<{ id: string; text: string } | null>(null);
+  const [chatBubble, setChatBubble] = useState<{ id: string; userId?: string; text: string } | null>(null);
 
   useEffect(() => {
+    const guest = getOrCreateGuestIdentity();
+    setLocalIdentity(guest);
+
     Promise.all([
       fetch(`/api/games/${encodeURIComponent(id)}`).then((r) => (r.ok ? r.json() : null)),
       fetch("/api/skin").then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/me").then((r) => (r.ok ? r.json() : null)),
     ])
-      .then(([gameRes, skinRes]) => {
+      .then(([gameRes, skinRes, meRes]) => {
         const objs = gameRes?.version?.sceneData?.objects;
         setSceneData(Array.isArray(objs) && objs.length > 0 ? { objects: objs } : DEFAULT_BASEPLATE_SCENE);
         if (skinRes?.skin) setSkin({ ...FALLBACK_SKIN, ...skinRes.skin });
+        if (meRes?.user?.id && meRes?.user?.username) {
+          setLocalIdentity({ id: meRes.user.id, username: meRes.user.username, isGuest: false });
+        }
       })
       .catch(() => {
         setSceneData(DEFAULT_BASEPLATE_SCENE);
@@ -48,8 +57,10 @@ function PlayViewport() {
     <div className="relative h-screen w-screen overflow-hidden bg-surface-0">
       {sceneData ? (
         <GameCanvas
+          gameId={id}
           sceneData={sceneData}
           skin={skin}
+          localIdentity={localIdentity}
           chatBubble={chatBubble}
           onToggleMenu={() => setMenuOpen((v) => !v)}
         />

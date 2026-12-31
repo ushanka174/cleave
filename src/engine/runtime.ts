@@ -5,17 +5,90 @@ import { loadSceneObjects } from "./sceneLoader";
 import { createOriginalRig } from "./originalRig";
 import { createBlockRig, type AvatarSkin } from "./playerRig";
 import { attachControls } from "./controls";
+import {
+  createChatBubbleSprite,
+  createNameTagSprite,
+  type SpriteHandle,
+} from "./sprites";
 
 const WALK_SPEED = 16;
 const SPRINT_SPEED = 24;
 const JUMP_VELOCITY = 22;
 const GRAVITY = 56;
+const REMOTE_TIMEOUT_MS = 8500;
+const SYNC_ACTIVE_MS = 80;
+const SYNC_IDLE_MS = 1200;
+
+export interface PlayerTransformPayload {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  vy: number;
+  speed: number;
+  grounded: boolean;
+}
+
+export interface RemotePlayerState extends PlayerTransformPayload {
+  id: string;
+  username: string;
+  skin?: AvatarSkin;
+}
 
 export interface RuntimeOptions {
   sceneData: SceneData;
   skin: AvatarSkin;
+  localPlayerId?: string;
+  onLocalTransform?: (state: PlayerTransformPayload) => void;
   onToggleMenu?: () => void;
   onError?: (message: string) => void;
+}
+
+type RigHandle = {
+  root: THREE.Group;
+  updateAnimation: (
+    dt: number,
+    speed: number,
+    grounded: boolean,
+    vx?: number,
+    vz?: number,
+    vy?: number,
+    yaw?: number
+  ) => void;
+  dispose: () => void;
+};
+
+interface RemotePlayer {
+  id: string;
+  username: string;
+  skinKey: string;
+  rig: RigHandle;
+  curPos: THREE.Vector3;
+  targetPos: THREE.Vector3;
+  curYaw: number;
+  targetYaw: number;
+  vy: number;
+  speed: number;
+  grounded: boolean;
+  lastSeenAt: number;
+  nameHandle: SpriteHandle | null;
+  chatHandle: SpriteHandle | null;
+  chatExpiresAt: number;
+}
+
+function buildRig(skin: AvatarSkin, onError?: (msg: string) => void): RigHandle {
+  try {
+    return createOriginalRig(skin);
+  } catch (err) {
+    console.warn("Original rig failed, falling back to basic block rig:", err);
+    onError?.(`Original rig error: ${err instanceof Error ? err.message : String(err)}`);
+    const basic = createBlockRig(skin);
+    return {
+      root: basic.root,
+      updateAnimation: (dt, speed, grounded) => basic.updateAnimation(dt, speed, grounded),
+      dispose: () => basic.dispose(),
+    };
+  }
 }
 
 export function createGameRuntime(
@@ -25,7 +98,10 @@ export function createGameRuntime(
   setTouchMove: (forward: number, right: number) => void;
   setTouchJump: (pressed: boolean) => void;
   setTouchSprint: (active: boolean) => void;
-  showChatBubble: (text: string) => void;
+  showChatBubble: (text: string, userId?: string) => void;
+  upsertRemotePlayer: (state: RemotePlayerState) => void;
+  removeRemotePlayer: (id: string) => void;
+  setLocalPlayerId: (id: string) => void;
   dispose: () => void;
 } {
   const initW = Math.max(1, container.clientWidth || window.innerWidth);
@@ -35,7 +111,8 @@ export function createGameRuntime(
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setSize(initW, initH);
   renderer.setClearColor(0x6cb8ff, 1);
-  renderer.shadowMap.enabled = false;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.domElement.style.display = "block";
   renderer.domElement.style.width = "100%";
@@ -46,158 +123,173 @@ export function createGameRuntime(
   scene.background = new THREE.Color(0x6cb8ff);
 
   let disposeSky: (() => void) | null = null;
+  let sunLight: THREE.DirectionalLight | null = null;
+  let sunDir = new THREE.Vector3(0.45, 0.72, 0.52).normalize();
   try {
-    disposeSky = applyClearBlueSky(scene);
+    const sky = applyClearBlueSky(scene);
+    disposeSky = sky.dispose;
+    sunLight = sky.sun;
+    sunDir = sky.sunDir;
   } catch (err) {
     console.warn("Skybox fallback to solid blue:", err);
-    scene.add(new THREE.HemisphereLight(0xdbeafe, 0x6b7280, 1.1));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.1);
-    sun.position.set(50, 80, 60);
+    scene.add(new THREE.HemisphereLight(0xdbeafe, 0x6b7280, 0.95));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.3);
+    sun.position.copy(sunDir.clone().multiplyScalar(80));
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.camera.near = 10;
+    sun.shadow.camera.far = 220;
+    sun.shadow.camera.left = -48;
+    sun.shadow.camera.right = 48;
+    sun.shadow.camera.top = 48;
+    sun.shadow.camera.bottom = -48;
+    sun.shadow.bias = -0.0005;
+    sun.shadow.normalBias = 0.04;
     scene.add(sun);
+    scene.add(sun.target);
+    sunLight = sun;
   }
 
   const camera = new THREE.PerspectiveCamera(60, initW / initH, 0.1, 1000);
   const world = loadSceneObjects(scene, opts.sceneData);
 
-  let rig: {
-    root: THREE.Group;
-    updateAnimation: (
-      dt: number,
-      speed: number,
-      grounded: boolean,
-      vx?: number,
-      vz?: number,
-      vy?: number,
-      yaw?: number
-    ) => void;
-    dispose: () => void;
-  };
-
-  try {
-    rig = createOriginalRig(opts.skin);
-  } catch (err) {
-    console.warn("Original rig failed, falling back to basic block rig:", err);
-    opts.onError?.(`Original rig error: ${err instanceof Error ? err.message : String(err)}`);
-    const basic = createBlockRig(opts.skin);
-    rig = {
-      root: basic.root,
-      updateAnimation: (dt, speed, grounded) => basic.updateAnimation(dt, speed, grounded),
-      dispose: () => basic.dispose(),
-    };
-  }
+  const rig = buildRig(opts.skin, opts.onError);
   scene.add(rig.root);
 
-  // Overhead 3D chat bubble sprite
-  let chatSprite: THREE.Sprite | null = null;
-  let chatTexture: THREE.CanvasTexture | null = null;
-  let chatExpiresAt = 0;
+  // Local player overhead chat bubble
+  let localChatHandle: SpriteHandle | null = null;
+  let localChatExpiresAt = 0;
 
-  const clearChatBubble = () => {
-    if (chatSprite) {
-      scene.remove(chatSprite);
-      (chatSprite.material as THREE.SpriteMaterial).dispose();
-      chatSprite = null;
-    }
-    if (chatTexture) {
-      chatTexture.dispose();
-      chatTexture = null;
-    }
-    chatExpiresAt = 0;
+  const clearLocalChatBubble = () => {
+    localChatHandle?.dispose();
+    localChatHandle = null;
+    localChatExpiresAt = 0;
   };
 
-  const showChatBubble = (rawText: string) => {
-    const text = rawText.trim().slice(0, 120);
-    if (!text) return;
-    clearChatBubble();
+  // Remote players keyed by player id
+  const remotePlayers = new Map<string, RemotePlayer>();
+  let localPlayerId = opts.localPlayerId ?? "";
 
-    const canvas = document.createElement("canvas");
-    const maxW = 512;
-    const padX = 28;
-    const padY = 18;
-    const fontSize = 28;
-    const lineH = 36;
-    const tmpCtx = canvas.getContext("2d");
-    if (!tmpCtx) return;
+  const clearRemoteChat = (rp: RemotePlayer) => {
+    rp.chatHandle?.dispose();
+    rp.chatHandle = null;
+    rp.chatExpiresAt = 0;
+  };
 
-    tmpCtx.font = `600 ${fontSize}px system-ui, -apple-system, sans-serif`;
-    const words = text.split(/\s+/);
-    const lines: string[] = [];
-    let current = "";
-    for (const word of words) {
-      const test = current ? `${current} ${word}` : word;
-      if (tmpCtx.measureText(test).width > maxW - padX * 2 && current) {
-        lines.push(current);
-        current = word;
-      } else {
-        current = test;
+  const removeRemotePlayer = (id: string) => {
+    const rp = remotePlayers.get(id);
+    if (!rp) return;
+    clearRemoteChat(rp);
+    rp.nameHandle?.dispose();
+    scene.remove(rp.rig.root);
+    rp.rig.dispose();
+    remotePlayers.delete(id);
+  };
+
+  const upsertRemotePlayer = (state: RemotePlayerState) => {
+    if (!state?.id) return;
+    if (localPlayerId && state.id === localPlayerId) return;
+
+    const now = performance.now();
+    const skin: AvatarSkin = state.skin
+      ? { ...opts.skin, ...state.skin }
+      : {
+          head: "#fcd5b5",
+          torso: "#3b82f6",
+          leftArm: "#fcd5b5",
+          rightArm: "#fcd5b5",
+          leftLeg: "#1e293b",
+          rightLeg: "#1e293b",
+          face: "smile",
+          hat: "none",
+          back: "none",
+        };
+    const skinKey = JSON.stringify(skin);
+    let rp = remotePlayers.get(state.id);
+
+    if (!rp) {
+      const remoteRig = buildRig(skin);
+      remoteRig.root.position.set(state.x, state.y, state.z);
+      remoteRig.root.rotation.y = state.yaw;
+      scene.add(remoteRig.root);
+
+      const nameHandle = createNameTagSprite(state.username || "Player");
+      if (nameHandle) {
+        nameHandle.sprite.position.set(state.x, state.y + 5.75, state.z);
+        scene.add(nameHandle.sprite);
+      }
+
+      rp = {
+        id: state.id,
+        username: state.username || "Player",
+        skinKey,
+        rig: remoteRig,
+        curPos: new THREE.Vector3(state.x, state.y, state.z),
+        targetPos: new THREE.Vector3(state.x, state.y, state.z),
+        curYaw: state.yaw,
+        targetYaw: state.yaw,
+        vy: state.vy,
+        speed: state.speed,
+        grounded: state.grounded,
+        lastSeenAt: now,
+        nameHandle,
+        chatHandle: null,
+        chatExpiresAt: 0,
+      };
+      remotePlayers.set(state.id, rp);
+      return;
+    }
+
+    if (rp.username !== (state.username || "Player")) {
+      rp.username = state.username || "Player";
+      rp.nameHandle?.dispose();
+      rp.nameHandle = createNameTagSprite(rp.username);
+      if (rp.nameHandle) {
+        rp.nameHandle.sprite.position.set(rp.curPos.x, rp.curPos.y + 5.75, rp.curPos.z);
+        scene.add(rp.nameHandle.sprite);
       }
     }
-    if (current) lines.push(current);
-    const visibleLines = lines.slice(0, 3);
-    const widest = Math.max(
-      90,
-      ...visibleLines.map((l) => tmpCtx.measureText(l).width)
-    );
 
-    const w = Math.min(maxW, Math.ceil(widest + padX * 2));
-    const bubbleH = visibleLines.length * lineH + padY * 2;
-    const tailH = 16;
-    canvas.width = w;
-    canvas.height = bubbleH + tailH;
+    if (rp.skinKey !== skinKey) {
+      scene.remove(rp.rig.root);
+      rp.rig.dispose();
+      rp.rig = buildRig(skin);
+      rp.rig.root.position.copy(rp.curPos);
+      rp.rig.root.rotation.y = rp.curYaw;
+      scene.add(rp.rig.root);
+      rp.skinKey = skinKey;
+    }
 
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    rp.targetPos.set(state.x, state.y, state.z);
+    rp.targetYaw = state.yaw;
+    rp.vy = state.vy;
+    rp.speed = state.speed;
+    rp.grounded = state.grounded;
+    rp.lastSeenAt = now;
+  };
 
-    const r = 18;
-    ctx.beginPath();
-    ctx.moveTo(r, 2);
-    ctx.lineTo(w - r, 2);
-    ctx.quadraticCurveTo(w - 2, 2, w - 2, r);
-    ctx.lineTo(w - 2, bubbleH - r);
-    ctx.quadraticCurveTo(w - 2, bubbleH - 2, w - r, bubbleH - 2);
-    ctx.lineTo(w / 2 + 12, bubbleH - 2);
-    ctx.lineTo(w / 2, bubbleH + tailH - 2);
-    ctx.lineTo(w / 2 - 12, bubbleH - 2);
-    ctx.lineTo(r, bubbleH - 2);
-    ctx.quadraticCurveTo(2, bubbleH - 2, 2, bubbleH - r);
-    ctx.lineTo(2, r);
-    ctx.quadraticCurveTo(2, 2, r, 2);
-    ctx.closePath();
+  const showChatBubble = (rawText: string, userId?: string) => {
+    const isLocal = !userId || (localPlayerId ? userId === localPlayerId : true);
+    if (isLocal) {
+      clearLocalChatBubble();
+      const handle = createChatBubbleSprite(rawText);
+      if (!handle) return;
+      handle.sprite.position.set(pos.x, pos.y + 6.4, pos.z);
+      scene.add(handle.sprite);
+      localChatHandle = handle;
+      localChatExpiresAt = performance.now() + 5000;
+      return;
+    }
 
-    ctx.fillStyle = "rgba(250, 250, 250, 0.96)";
-    ctx.fill();
-    ctx.strokeStyle = "rgba(24, 24, 27, 0.3)";
-    ctx.lineWidth = 3;
-    ctx.stroke();
-
-    ctx.fillStyle = "#18181b";
-    ctx.font = `600 ${fontSize}px system-ui, -apple-system, sans-serif`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    visibleLines.forEach((line, i) => {
-      ctx.fillText(line, w / 2, padY + lineH * i + lineH / 2);
-    });
-
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.needsUpdate = true;
-
-    const mat = new THREE.SpriteMaterial({
-      map: tex,
-      transparent: true,
-      depthTest: false,
-    });
-    const sprite = new THREE.Sprite(mat);
-    const aspect = w / canvas.height;
-    const spriteH = 0.85 + visibleLines.length * 0.28;
-    sprite.scale.set(spriteH * aspect, spriteH, 1);
-    sprite.renderOrder = 999;
-    sprite.position.set(pos.x, pos.y + 6.4, pos.z);
-
-    scene.add(sprite);
-    chatTexture = tex;
-    chatSprite = sprite;
-    chatExpiresAt = performance.now() + 5000;
+    const rp = remotePlayers.get(userId);
+    if (!rp) return;
+    clearRemoteChat(rp);
+    const handle = createChatBubbleSprite(rawText);
+    if (!handle) return;
+    handle.sprite.position.set(rp.curPos.x, rp.curPos.y + 7.1, rp.curPos.z);
+    scene.add(handle.sprite);
+    rp.chatHandle = handle;
+    rp.chatExpiresAt = performance.now() + 5000;
   };
 
   const controls = attachControls(renderer.domElement, opts.onToggleMenu);
@@ -206,6 +298,9 @@ export function createGameRuntime(
   let velY = 0;
   let grounded = false;
   let playerYaw = 0;
+  let lastSyncSentAt = 0;
+  let lastSentMoving = false;
+  const sunOffset = sunDir.clone().multiplyScalar(80);
 
   const onResize = () => {
     const w = Math.max(1, container.clientWidth || window.innerWidth);
@@ -286,15 +381,86 @@ export function createGameRuntime(
         playerYaw
       );
 
-      if (chatSprite) {
-        const remaining = chatExpiresAt - ts;
+      // Keep shadow frustum centered on player for sharp shadows anywhere on the map
+      if (sunLight) {
+        sunLight.target.position.set(pos.x, pos.y, pos.z);
+        sunLight.position.set(pos.x + sunOffset.x, pos.y + sunOffset.y, pos.z + sunOffset.z);
+        sunLight.target.updateMatrixWorld();
+      }
+
+      // Broadcast throttled local transform
+      if (opts.onLocalTransform) {
+        const isMoving = hasMove || !grounded;
+        const interval = isMoving || lastSentMoving ? SYNC_ACTIVE_MS : SYNC_IDLE_MS;
+        if (ts - lastSyncSentAt >= interval) {
+          lastSyncSentAt = ts;
+          lastSentMoving = isMoving;
+          opts.onLocalTransform({
+            x: pos.x,
+            y: pos.y,
+            z: pos.z,
+            yaw: playerYaw,
+            vy: velY,
+            speed: hasMove ? moveSpeed : 0,
+            grounded,
+          });
+        }
+      }
+
+      // Local chat bubble fade + follow
+      if (localChatHandle) {
+        const remaining = localChatExpiresAt - ts;
         if (remaining <= 0) {
-          clearChatBubble();
+          clearLocalChatBubble();
         } else {
-          chatSprite.position.set(pos.x, pos.y + 6.4, pos.z);
-          const mat = chatSprite.material as THREE.SpriteMaterial;
+          localChatHandle.sprite.position.set(pos.x, pos.y + 6.4, pos.z);
+          const mat = localChatHandle.sprite.material as THREE.SpriteMaterial;
           mat.opacity = remaining < 700 ? Math.max(0, remaining / 700) : 1;
         }
+      }
+
+      // Interpolate remote players, update name tags & chat bubbles, prune stale players
+      const staleIds: string[] = [];
+      const blend = Math.min(1, 14 * dt);
+      remotePlayers.forEach((rp, id) => {
+        if (ts - rp.lastSeenAt > REMOTE_TIMEOUT_MS) {
+          staleIds.push(id);
+          return;
+        }
+        rp.curPos.lerp(rp.targetPos, blend);
+        let diff = rp.targetYaw - rp.curYaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        rp.curYaw += diff * blend;
+
+        rp.rig.root.position.copy(rp.curPos);
+        rp.rig.root.rotation.y = rp.curYaw;
+        rp.rig.updateAnimation(
+          dt,
+          rp.speed,
+          rp.grounded,
+          Math.sin(rp.curYaw) * rp.speed,
+          Math.cos(rp.curYaw) * rp.speed,
+          rp.vy,
+          rp.curYaw
+        );
+
+        if (rp.nameHandle) {
+          rp.nameHandle.sprite.position.set(rp.curPos.x, rp.curPos.y + 5.75, rp.curPos.z);
+        }
+        if (rp.chatHandle) {
+          const remaining = rp.chatExpiresAt - ts;
+          if (remaining <= 0) {
+            clearRemoteChat(rp);
+          } else {
+            rp.chatHandle.sprite.position.set(rp.curPos.x, rp.curPos.y + 7.1, rp.curPos.z);
+            const mat = rp.chatHandle.sprite.material as THREE.SpriteMaterial;
+            mat.opacity = remaining < 700 ? Math.max(0, remaining / 700) : 1;
+          }
+        }
+      });
+      for (const id of staleIds) {
+        removeRemotePlayer(id);
       }
 
       const lookTarget = new THREE.Vector3(pos.x, pos.y + 3.6, pos.z);
@@ -321,11 +487,15 @@ export function createGameRuntime(
     setTouchJump: controls.setTouchJump,
     setTouchSprint: controls.setTouchSprint,
     showChatBubble,
+    upsertRemotePlayer,
+    removeRemotePlayer,
+    setLocalPlayerId: (id: string) => { localPlayerId = id; },
     dispose: () => {
       stopped = true;
       cancelAnimationFrame(rafId);
       window.removeEventListener("resize", onResize);
-      clearChatBubble();
+      clearLocalChatBubble();
+      Array.from(remotePlayers.keys()).forEach((id) => removeRemotePlayer(id));
       controls.dispose();
       disposeSky?.();
       world.dispose();

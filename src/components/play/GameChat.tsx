@@ -21,7 +21,7 @@ export function GameChat({
   onBubble,
 }: {
   gameId: string;
-  onBubble?: (bubble: { id: string; text: string }) => void;
+  onBubble?: (bubble: { id: string; userId?: string; text: string }) => void;
 }) {
   const [open, setOpen] = useState(true);
   const [connected, setConnected] = useState(false);
@@ -75,9 +75,11 @@ export function GameChat({
           sentAt: typeof p.sentAt === "string" ? p.sentAt : new Date().toISOString(),
         };
         setMessages((prev) => [...prev.slice(-(MAX_MESSAGES - 1)), next]);
-        if (next.userId && next.userId === identityRef.current?.id) {
-          onBubbleRef.current?.({ id: next.id, text: next.text });
-        }
+        onBubbleRef.current?.({
+          id: next.id,
+          userId: next.userId || undefined,
+          text: next.text,
+        });
       })
       .subscribe((status) => {
         setConnected(status === "SUBSCRIBED");
@@ -138,7 +140,7 @@ export function GameChat({
       });
     } else {
       setMessages((prev) => [...prev.slice(-(MAX_MESSAGES - 1)), msg]);
-      onBubbleRef.current?.({ id: msg.id, text: msg.text });
+      onBubbleRef.current?.({ id: msg.id, userId: msg.userId, text: msg.text });
     }
     setDraft("");
     inputRef.current?.blur();

@@ -34,7 +34,16 @@ function fbm(x: number, y: number): number {
   return v;
 }
 
-export function applyClearBlueSky(scene: THREE.Scene, sunDirection = new THREE.Vector3(0.45, 0.72, 0.52)): () => void {
+export interface SkyHandle {
+  sun: THREE.DirectionalLight;
+  sunDir: THREE.Vector3;
+  dispose: () => void;
+}
+
+export function applyClearBlueSky(
+  scene: THREE.Scene,
+  sunDirection = new THREE.Vector3(0.45, 0.72, 0.52)
+): SkyHandle {
   const size = 256;
   const sunDir = sunDirection.clone().normalize();
   const faceDirs: Array<(u: number, v: number) => [number, number, number]> = [
@@ -128,14 +137,28 @@ export function applyClearBlueSky(scene: THREE.Scene, sunDirection = new THREE.V
   cubeTex.needsUpdate = true;
   scene.background = cubeTex;
 
-  scene.add(new THREE.HemisphereLight(0xdbeafe, 0x6b7280, 1.05));
-  const sun = new THREE.DirectionalLight(0xffffff, 1.15);
-  sun.position.copy(sunDir.clone().multiplyScalar(120));
-  // Matches renderer.shadowMap.enabled = false in runtime.ts (skip unused 1024x1024 shadow map)
-  sun.castShadow = false;
+  scene.add(new THREE.HemisphereLight(0xdbeafe, 0x6b7280, 0.92));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.35);
+  sun.position.copy(sunDir.clone().multiplyScalar(80));
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.near = 10;
+  sun.shadow.camera.far = 220;
+  const half = 48;
+  sun.shadow.camera.left = -half;
+  sun.shadow.camera.right = half;
+  sun.shadow.camera.top = half;
+  sun.shadow.camera.bottom = -half;
+  sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.04;
   scene.add(sun);
+  scene.add(sun.target);
 
-  return () => {
-    cubeTex.dispose();
+  return {
+    sun,
+    sunDir,
+    dispose: () => {
+      cubeTex.dispose();
+    },
   };
 }
