@@ -75,6 +75,10 @@ export function attachControls(
   };
 
   const onKeyUp = (e: KeyboardEvent) => {
+    const target = e.target as HTMLElement | null;
+    if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")) {
+      return;
+    }
     keys.delete(e.key.toLowerCase());
     syncAxes();
   };

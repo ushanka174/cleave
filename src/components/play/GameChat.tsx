@@ -14,7 +14,14 @@ interface ChatMessage {
 
 const MAX_MESSAGES = 50;
 const MAX_LEN = 200;
-const COOLDOWN_MS = 350;
+const COOLDOWN_MS = 300;
+
+function makeMessageId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `m_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
 
 export function GameChat({
   gameId,
@@ -25,6 +32,7 @@ export function GameChat({
 }) {
   const [open, setOpen] = useState(true);
   const [connected, setConnected] = useState(false);
+  const [rejoinTick, setRejoinTick] = useState(0);
   const [identity, setIdentity] = useState<{ id: string; username: string } | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
@@ -32,9 +40,26 @@ export function GameChat({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const lastSentRef = useRef(0);
+  const seenIdsRef = useRef<Set<string>>(new Set());
+  const sendingRef = useRef(false);
   const identityRef = useRef<{ id: string; username: string } | null>(null);
   const onBubbleRef = useRef(onBubble);
   onBubbleRef.current = onBubble;
+
+  const appendMessage = (msg: ChatMessage) => {
+    if (seenIdsRef.current.has(msg.id)) return;
+    seenIdsRef.current.add(msg.id);
+    if (seenIdsRef.current.size > MAX_MESSAGES * 4) {
+      const oldest = seenIdsRef.current.values().next().value;
+      if (oldest) seenIdsRef.current.delete(oldest);
+    }
+    setMessages((prev) => [...prev.slice(-(MAX_MESSAGES - 1)), msg]);
+    onBubbleRef.current?.({
+      id: msg.id,
+      userId: msg.userId || undefined,
+      text: msg.text,
+    });
+  };
 
   useEffect(() => {
     const fallbackGuest = getOrCreateGuestIdentity();
@@ -52,6 +77,22 @@ export function GameChat({
       .catch(() => {});
   }, []);
 
+  // Re-subscribe when Blink/Chromium restores a suspended tab or comes back online
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        setRejoinTick((t) => t + 1);
+      }
+    };
+    const handleOnline = () => setRejoinTick((t) => t + 1);
+    document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("online", handleOnline);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("online", handleOnline);
+    };
+  }, []);
+
   useEffect(() => {
     const supabase = getSupabaseBrowser();
     if (!supabase) {
@@ -60,29 +101,27 @@ export function GameChat({
     }
 
     const channel = supabase.channel(`game:${gameId}`, {
-      config: { broadcast: { self: true } },
+      config: { broadcast: { self: true, ack: true } },
     });
 
     channel
       .on("broadcast", { event: "chat:message" }, ({ payload }) => {
         const p = payload as Partial<ChatMessage>;
         if (typeof p?.text !== "string" || typeof p?.username !== "string") return;
-        const next: ChatMessage = {
-          id: typeof p.id === "string" ? p.id : crypto.randomUUID(),
+        appendMessage({
+          id: typeof p.id === "string" ? p.id : makeMessageId(),
           userId: typeof p.userId === "string" ? p.userId : "",
           username: p.username,
           text: p.text.slice(0, MAX_LEN),
           sentAt: typeof p.sentAt === "string" ? p.sentAt : new Date().toISOString(),
-        };
-        setMessages((prev) => [...prev.slice(-(MAX_MESSAGES - 1)), next]);
-        onBubbleRef.current?.({
-          id: next.id,
-          userId: next.userId || undefined,
-          text: next.text,
         });
       })
       .subscribe((status) => {
-        setConnected(status === "SUBSCRIBED");
+        if (status === "SUBSCRIBED") {
+          setConnected(true);
+        } else if (status === "CLOSED" || status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          setConnected(false);
+        }
       });
 
     channelRef.current = channel;
@@ -92,7 +131,7 @@ export function GameChat({
       channelRef.current = null;
       setConnected(false);
     };
-  }, [gameId]);
+  }, [gameId, rejoinTick]);
 
   useEffect(() => {
     if (listRef.current) {
@@ -114,40 +153,58 @@ export function GameChat({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const text = draft.trim().slice(0, MAX_LEN);
-    if (!text) return;
+  const sendCurrentDraft = async () => {
+    const text = (inputRef.current?.value ?? draft).trim().slice(0, MAX_LEN);
+    if (!text || sendingRef.current) return;
     const now = Date.now();
     if (now - lastSentRef.current < COOLDOWN_MS) return;
     lastSentRef.current = now;
+    sendingRef.current = true;
 
     const currentIdentity = identityRef.current ?? getOrCreateGuestIdentity();
     const msg: ChatMessage = {
-      id: crypto.randomUUID(),
+      id: makeMessageId(),
       userId: currentIdentity.id,
       username: currentIdentity.username,
       text,
       sentAt: new Date(now).toISOString(),
     };
 
-    const channel = channelRef.current;
-    if (channel && connected) {
-      await channel.send({
-        type: "broadcast",
-        event: "chat:message",
-        payload: msg,
-      });
-    } else {
-      setMessages((prev) => [...prev.slice(-(MAX_MESSAGES - 1)), msg]);
-      onBubbleRef.current?.({ id: msg.id, userId: msg.userId, text: msg.text });
-    }
+    // Optimistically clear input & show message immediately (deduped if broadcast echoes back)
     setDraft("");
-    inputRef.current?.blur();
+    appendMessage(msg);
+
+    try {
+      const channel = channelRef.current;
+      if (channel && connected) {
+        const res = await channel.send({
+          type: "broadcast",
+          event: "chat:message",
+          payload: msg,
+        });
+        if (res !== "ok") {
+          setRejoinTick((t) => t + 1);
+        }
+      }
+    } catch {
+      setRejoinTick((t) => t + 1);
+    } finally {
+      sendingRef.current = false;
+      requestAnimationFrame(() => inputRef.current?.blur());
+    }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    void sendCurrentDraft();
   };
 
   return (
-    <div className="fixed left-3 top-14 z-20 flex w-[calc(100vw-1.5rem)] max-w-xs flex-col gap-1.5 sm:w-72">
+    <div
+      className="fixed left-3 top-14 z-30 flex w-[calc(100vw-1.5rem)] max-w-xs flex-col gap-1.5 sm:w-72"
+      onPointerDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
+    >
       <div className="flex items-center gap-1.5">
         <button
           type="button"
@@ -167,7 +224,7 @@ export function GameChat({
       </div>
 
       {open && (
-        <div className="flex flex-col overflow-hidden rounded-lg border border-white/15 bg-surface-0/75 backdrop-blur-md">
+        <div className="flex flex-col overflow-hidden rounded-lg border border-white/15 bg-surface-0/80 backdrop-blur-md">
           <div
             ref={listRef}
             className="flex max-h-36 min-h-[4rem] flex-col gap-1 overflow-y-auto px-2.5 py-2 text-xs sm:max-h-44"
@@ -191,21 +248,27 @@ export function GameChat({
               ref={inputRef}
               value={draft}
               maxLength={MAX_LEN}
+              enterKeyHint="send"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => {
+                e.stopPropagation();
                 if (e.key === "Escape") {
-                  e.stopPropagation();
                   inputRef.current?.blur();
                 }
               }}
+              onKeyUp={(e) => e.stopPropagation()}
               placeholder="Say something..."
               aria-label="Chat message"
-              className="h-8 min-w-0 flex-1 bg-transparent px-2.5 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none"
+              className="h-9 min-w-0 flex-1 bg-transparent px-2.5 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none"
             />
             <button
               type="submit"
+              onMouseDown={(e) => e.preventDefault()}
               disabled={!draft.trim()}
-              className="px-2.5 text-[11px] font-semibold text-zinc-200 hover:text-white disabled:opacity-35"
+              className="px-3 text-[11px] font-semibold text-zinc-200 hover:text-white disabled:opacity-35"
             >
               Send
             </button>
