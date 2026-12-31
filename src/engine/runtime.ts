@@ -13,8 +13,19 @@ import {
 
 const WALK_SPEED = 16;
 const SPRINT_SPEED = 24;
-const JUMP_VELOCITY = 22;
-const GRAVITY = 56;
+const JUMP_POWER = 50;
+const GRAVITY = 196.2;
+const TERMINAL_VELOCITY = -240;
+const GROUND_ACCEL = 120;
+const GROUND_DECEL = 150;
+const AIR_ACCEL = 42;
+const AIR_DRAG = 6;
+const PLAYER_HALF_W = 0.85;
+const PLAYER_HEIGHT = 5.0;
+const STEP_HEIGHT = 1.15;
+const COYOTE_TIME = 0.1;
+const JUMP_BUFFER_TIME = 0.12;
+const PLAYER_PUSH_RADIUS = 1.85;
 const REMOTE_TIMEOUT_MS = 8500;
 const SYNC_ACTIVE_MS = 80;
 const SYNC_IDLE_MS = 1200;
@@ -295,8 +306,13 @@ export function createGameRuntime(
   const controls = attachControls(renderer.domElement, opts.onToggleMenu);
 
   const pos = world.spawnPoint.clone();
+  let velX = 0;
+  let velZ = 0;
   let velY = 0;
   let grounded = false;
+  let coyoteTimer = 0;
+  let jumpBufferTimer = 0;
+  let prevJumpPressed = false;
   let playerYaw = 0;
   let lastSyncSentAt = 0;
   let lastSentMoving = false;
@@ -333,50 +349,166 @@ export function createGameRuntime(
         .addScaledVector(camRight, inp.right);
 
       const hasMove = moveDir.lengthSq() > 0.001;
+      let targetVx = 0;
+      let targetVz = 0;
       if (hasMove) {
         moveDir.normalize();
-        pos.x += moveDir.x * moveSpeed * dt;
-        pos.z += moveDir.z * moveSpeed * dt;
+        targetVx = moveDir.x * moveSpeed;
+        targetVz = moveDir.z * moveSpeed;
         // Both rigs are canonical +Z forward: rotation.y = atan2(dx, dz) aligns front with moveDir
         const targetYaw = Math.atan2(moveDir.x, moveDir.z);
         let diff = targetYaw - playerYaw;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        playerYaw += diff * Math.min(1, 14 * dt);
+        playerYaw += diff * Math.min(1, 16 * dt);
       }
 
-      if (grounded && inp.jump) {
-        velY = JUMP_VELOCITY;
+      // Snappy horizontal acceleration/deceleration (responsive on ground, slightly softer in air)
+      const accelRate = grounded
+        ? hasMove
+          ? GROUND_ACCEL
+          : GROUND_DECEL
+        : hasMove
+          ? AIR_ACCEL
+          : AIR_DRAG;
+      const dvx = targetVx - velX;
+      const dvz = targetVz - velZ;
+      const dvLen = Math.hypot(dvx, dvz);
+      const maxDv = accelRate * dt;
+      if (dvLen <= maxDv) {
+        velX = targetVx;
+        velZ = targetVz;
+      } else if (dvLen > 0.0001) {
+        velX += (dvx / dvLen) * maxDv;
+        velZ += (dvz / dvLen) * maxDv;
+      }
+
+      // Jump buffer & coyote time for crisp jumping feel
+      const jumpPressed = Boolean(inp.jump);
+      if (jumpPressed && !prevJumpPressed) {
+        jumpBufferTimer = JUMP_BUFFER_TIME;
+      }
+      prevJumpPressed = jumpPressed;
+      if (grounded) {
+        coyoteTimer = COYOTE_TIME;
+      } else {
+        coyoteTimer = Math.max(0, coyoteTimer - dt);
+      }
+      if (jumpBufferTimer > 0) {
+        jumpBufferTimer = Math.max(0, jumpBufferTimer - dt);
+      }
+
+      if ((jumpBufferTimer > 0 || jumpPressed) && coyoteTimer > 0) {
+        velY = JUMP_POWER;
         grounded = false;
+        coyoteTimer = 0;
+        jumpBufferTimer = 0;
       }
 
-      velY -= GRAVITY * dt;
-      pos.y += velY * dt;
-
-      grounded = false;
+      // Horizontal X movement with wall slide & auto step-up
+      pos.x += velX * dt;
       for (const c of world.colliders) {
-        if (pos.x >= c.minX - 0.8 && pos.x <= c.maxX + 0.8 && pos.z >= c.minZ - 0.8 && pos.z <= c.maxZ + 0.8) {
-          if (pos.y <= c.maxY && pos.y >= c.maxY - 3.0 && velY <= 0) {
-            pos.y = c.maxY;
-            velY = 0;
-            grounded = true;
+        if (
+          pos.z + PLAYER_HALF_W > c.minZ &&
+          pos.z - PLAYER_HALF_W < c.maxZ &&
+          pos.y + PLAYER_HEIGHT > c.minY + 0.05 &&
+          pos.y < c.maxY - 0.05
+        ) {
+          if (pos.x + PLAYER_HALF_W > c.minX && pos.x - PLAYER_HALF_W < c.maxX) {
+            const stepDiff = c.maxY - pos.y;
+            if (grounded && stepDiff > 0 && stepDiff <= STEP_HEIGHT) {
+              pos.y = c.maxY;
+            } else if (velX > 0) {
+              pos.x = c.minX - PLAYER_HALF_W;
+              velX = 0;
+            } else if (velX < 0) {
+              pos.x = c.maxX + PLAYER_HALF_W;
+              velX = 0;
+            }
           }
         }
       }
 
-      if (pos.y < -60) {
+      // Horizontal Z movement with wall slide & auto step-up
+      pos.z += velZ * dt;
+      for (const c of world.colliders) {
+        if (
+          pos.x + PLAYER_HALF_W > c.minX &&
+          pos.x - PLAYER_HALF_W < c.maxX &&
+          pos.y + PLAYER_HEIGHT > c.minY + 0.05 &&
+          pos.y < c.maxY - 0.05
+        ) {
+          if (pos.z + PLAYER_HALF_W > c.minZ && pos.z - PLAYER_HALF_W < c.maxZ) {
+            const stepDiff = c.maxY - pos.y;
+            if (grounded && stepDiff > 0 && stepDiff <= STEP_HEIGHT) {
+              pos.y = c.maxY;
+            } else if (velZ > 0) {
+              pos.z = c.minZ - PLAYER_HALF_W;
+              velZ = 0;
+            } else if (velZ < 0) {
+              pos.z = c.maxZ + PLAYER_HALF_W;
+              velZ = 0;
+            }
+          }
+        }
+      }
+
+      // Soft player-to-player separation so rigs do not stack inside each other
+      remotePlayers.forEach((rp) => {
+        if (Math.abs(pos.y - rp.curPos.y) > PLAYER_HEIGHT * 0.85) return;
+        const dx = pos.x - rp.curPos.x;
+        const dz = pos.z - rp.curPos.z;
+        const distSq = dx * dx + dz * dz;
+        if (distSq > 0.0001 && distSq < PLAYER_PUSH_RADIUS * PLAYER_PUSH_RADIUS) {
+          const dist = Math.sqrt(distSq);
+          const push = (PLAYER_PUSH_RADIUS - dist) * 0.45;
+          pos.x += (dx / dist) * push;
+          pos.z += (dz / dist) * push;
+        }
+      });
+
+      // Vertical gravity + swept floor & ceiling collision
+      const prevY = pos.y;
+      velY = Math.max(TERMINAL_VELOCITY, velY - GRAVITY * dt);
+      pos.y += velY * dt;
+
+      grounded = false;
+      for (const c of world.colliders) {
+        if (
+          pos.x + PLAYER_HALF_W > c.minX &&
+          pos.x - PLAYER_HALF_W < c.maxX &&
+          pos.z + PLAYER_HALF_W > c.minZ &&
+          pos.z - PLAYER_HALF_W < c.maxZ
+        ) {
+          // Floor landing (swept to prevent tunneling at high gravity)
+          if (velY <= 0 && prevY >= c.maxY - 0.5 && pos.y <= c.maxY) {
+            pos.y = c.maxY;
+            velY = 0;
+            grounded = true;
+          } else if (velY > 0 && prevY + PLAYER_HEIGHT <= c.minY + 0.5 && pos.y + PLAYER_HEIGHT >= c.minY) {
+            // Ceiling hit
+            pos.y = c.minY - PLAYER_HEIGHT;
+            velY = 0;
+          }
+        }
+      }
+
+      if (pos.y < -100) {
         pos.copy(world.spawnPoint);
+        velX = 0;
+        velZ = 0;
         velY = 0;
       }
 
+      const horizSpeed = Math.hypot(velX, velZ);
       rig.root.position.copy(pos);
       rig.root.rotation.y = playerYaw;
       rig.updateAnimation(
         dt,
-        hasMove ? moveSpeed : 0,
+        horizSpeed,
         grounded,
-        hasMove ? moveDir.x * moveSpeed : 0,
-        hasMove ? moveDir.z * moveSpeed : 0,
+        velX,
+        velZ,
         velY,
         playerYaw
       );
@@ -390,7 +522,7 @@ export function createGameRuntime(
 
       // Broadcast throttled local transform
       if (opts.onLocalTransform) {
-        const isMoving = hasMove || !grounded;
+        const isMoving = horizSpeed > 0.2 || !grounded;
         const interval = isMoving || lastSentMoving ? SYNC_ACTIVE_MS : SYNC_IDLE_MS;
         if (ts - lastSyncSentAt >= interval) {
           lastSyncSentAt = ts;
@@ -401,7 +533,7 @@ export function createGameRuntime(
             z: pos.z,
             yaw: playerYaw,
             vy: velY,
-            speed: hasMove ? moveSpeed : 0,
+            speed: horizSpeed,
             grounded,
           });
         }
