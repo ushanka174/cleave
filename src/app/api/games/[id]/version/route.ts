@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { Prisma } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
+import { genId, getSupabaseAdmin } from "@/lib/supabase";
 import { getAuthUser } from "@/lib/auth";
 import { sceneDataSchema, validateSceneSize } from "@/lib/scene-schema";
 
@@ -19,9 +18,15 @@ export async function PUT(
   const me = await getAuthUser(req);
   if (!me) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const game = await prisma.game.findUnique({ where: { id: id } });
+  const supabase = getSupabaseAdmin();
+  const { data: game } = await supabase
+    .from("games")
+    .select("id, owner_id")
+    .eq("id", id)
+    .maybeSingle();
+
   if (!game) return NextResponse.json({ error: "Game not found" }, { status: 404 });
-  if (game.ownerId !== me.id) {
+  if (game.owner_id !== me.id) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -35,19 +40,36 @@ export async function PUT(
     return NextResponse.json({ error: sizeCheck.error }, { status: 413 });
   }
 
-  const version = await prisma.gameVersion.create({
-    data: {
-      gameId: game.id,
-      sceneData: parsed.data.sceneData as unknown as Prisma.InputJsonValue,
+  const { data: version, error } = await supabase
+    .from("game_versions")
+    .insert({
+      id: genId(),
+      game_id: game.id,
+      scene_data: parsed.data.sceneData,
       label: parsed.data.label ?? "manual",
+    })
+    .select("id, game_id, label, created_at")
+    .single();
+
+  if (error || !version) {
+    return NextResponse.json({ error: "Failed to save version" }, { status: 500 });
+  }
+
+  await supabase
+    .from("games")
+    .update({ updated_at: new Date().toISOString() })
+    .eq("id", game.id);
+
+  return NextResponse.json(
+    {
+      version: {
+        id: version.id,
+        gameId: version.game_id,
+        label: version.label,
+        createdAt: version.created_at,
+      },
+      bytes: sizeCheck.bytes,
     },
-    select: { id: true, gameId: true, label: true, createdAt: true },
-  });
-
-  await prisma.game.update({
-    where: { id: game.id },
-    data: { updatedAt: new Date() },
-  });
-
-  return NextResponse.json({ version, bytes: sizeCheck.bytes }, { status: 201 });
+    { status: 201 }
+  );
 }

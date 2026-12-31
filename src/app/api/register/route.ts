@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
+import { genId, getSupabaseAdmin } from "@/lib/supabase";
 import { hashPassword } from "@/lib/password";
 import { attachSessionCookie, createSession } from "@/lib/session";
 
@@ -23,25 +23,50 @@ export async function POST(req: NextRequest) {
 
   const username = parsed.data.username;
   const usernameKey = username.toLowerCase();
+  const supabase = getSupabaseAdmin();
 
-  const existing = await prisma.user.findUnique({ where: { usernameKey } });
+  const { data: existing } = await supabase
+    .from("users")
+    .select("id")
+    .eq("username_key", usernameKey)
+    .maybeSingle();
+
   if (existing) {
     return NextResponse.json({ error: "That username is already taken" }, { status: 409 });
   }
 
-  const user = await prisma.user.create({
-    data: {
+  const { data: user, error } = await supabase
+    .from("users")
+    .insert({
+      id: genId(),
       username,
-      usernameKey,
-      passwordHash: hashPassword(parsed.data.password),
+      username_key: usernameKey,
+      password_hash: hashPassword(parsed.data.password),
       status: "ONLINE",
-      lastSeenAt: new Date(),
-    },
-    select: { id: true, username: true, avatarUrl: true, status: true },
-  });
+      last_seen_at: new Date().toISOString(),
+    })
+    .select("id, username, avatar_url, status")
+    .single();
+
+  if (error) {
+    if (error.code === "23505") {
+      return NextResponse.json({ error: "That username is already taken" }, { status: 409 });
+    }
+    return NextResponse.json({ error: "Could not create account" }, { status: 500 });
+  }
 
   const { token, expiresAt } = await createSession(user.id);
-  const res = NextResponse.json({ user }, { status: 201 });
+  const res = NextResponse.json(
+    {
+      user: {
+        id: user.id,
+        username: user.username,
+        avatarUrl: user.avatar_url ?? null,
+        status: user.status,
+      },
+    },
+    { status: 201 }
+  );
   attachSessionCookie(res, token, expiresAt);
   return res;
 }

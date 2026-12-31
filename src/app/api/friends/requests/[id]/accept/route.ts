@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { getSupabaseAdmin } from "@/lib/supabase";
 import { getAuthUser } from "@/lib/auth";
 import { emitRealtimeEvent } from "@/lib/friends";
 
@@ -11,35 +11,65 @@ export async function POST(
   const me = await getAuthUser(req);
   if (!me) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const friendship = await prisma.friendship.findUnique({
-    where: { id: id },
-    include: {
-      requester: { select: { id: true, username: true, avatarUrl: true, status: true } },
-    },
-  });
+  const supabase = getSupabaseAdmin();
+  const { data: friendship } = await supabase
+    .from("friendships")
+    .select("id, requester_id, addressee_id, status")
+    .eq("id", id)
+    .maybeSingle();
 
   if (!friendship || friendship.status !== "PENDING") {
     return NextResponse.json({ error: "Pending request not found" }, { status: 404 });
   }
-  if (friendship.addresseeId !== me.id) {
+  if (friendship.addressee_id !== me.id) {
     return NextResponse.json({ error: "Only the recipient can accept" }, { status: 403 });
   }
 
-  const updated = await prisma.friendship.update({
-    where: { id: friendship.id },
-    data: { status: "ACCEPTED" },
-    select: { id: true, status: true, updatedAt: true },
-  });
+  const { data: updated, error } = await supabase
+    .from("friendships")
+    .update({ status: "ACCEPTED", updated_at: new Date().toISOString() })
+    .eq("id", friendship.id)
+    .select("id, status, updated_at")
+    .single();
 
-  const meWithStatus = await prisma.user.findUnique({
-    where: { id: me.id },
-    select: { id: true, username: true, avatarUrl: true, status: true },
-  });
+  if (error || !updated) {
+    return NextResponse.json({ error: "Could not accept request" }, { status: 500 });
+  }
 
-  await emitRealtimeEvent([friendship.requesterId], "friend:accepted", {
+  const [meRes, reqRes] = await Promise.all([
+    supabase.from("users").select("id, username, avatar_url, status").eq("id", me.id).maybeSingle(),
+    supabase
+      .from("users")
+      .select("id, username, avatar_url, status")
+      .eq("id", friendship.requester_id)
+      .maybeSingle(),
+  ]);
+
+  const meWithStatus = meRes.data
+    ? {
+        id: meRes.data.id,
+        username: meRes.data.username,
+        avatarUrl: meRes.data.avatar_url ?? null,
+        status: meRes.data.status,
+      }
+    : null;
+
+  const requester = reqRes.data
+    ? {
+        id: reqRes.data.id,
+        username: reqRes.data.username,
+        avatarUrl: reqRes.data.avatar_url ?? null,
+        status: reqRes.data.status,
+      }
+    : null;
+
+  await emitRealtimeEvent([friendship.requester_id], "friend:accepted", {
     friendshipId: updated.id,
     friend: meWithStatus,
   });
 
-  return NextResponse.json({ friendship: updated, friend: friendship.requester });
+  return NextResponse.json({
+    friendship: { id: updated.id, status: updated.status, updatedAt: updated.updated_at },
+    friend: requester,
+  });
 }

@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { Prisma } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
+import { genId, getSupabaseAdmin } from "@/lib/supabase";
 import { getAuthUser } from "@/lib/auth";
 import {
   FRIEND_REQUEST_DAILY_LIMIT,
@@ -28,15 +27,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
 
-  const target = parsed.data.targetUserId
-    ? await prisma.user.findUnique({
-        where: { id: parsed.data.targetUserId },
-        select: { id: true, username: true, avatarUrl: true },
-      })
-    : await prisma.user.findUnique({
-        where: { usernameKey: parsed.data.username!.trim().toLowerCase() },
-        select: { id: true, username: true, avatarUrl: true },
-      });
+  const supabase = getSupabaseAdmin();
+  const { data: target } = parsed.data.targetUserId
+    ? await supabase
+        .from("users")
+        .select("id, username, avatar_url")
+        .eq("id", parsed.data.targetUserId)
+        .maybeSingle()
+    : await supabase
+        .from("users")
+        .select("id, username, avatar_url")
+        .eq("username_key", parsed.data.username!.trim().toLowerCase())
+        .maybeSingle();
 
   if (!target) {
     return NextResponse.json({ error: "User not found" }, { status: 404 });
@@ -57,7 +59,11 @@ export async function POST(req: NextRequest) {
   }
 
   const pairKey = makePairKey(me.id, target.id);
-  const existing = await prisma.friendship.findUnique({ where: { pairKey } });
+  const { data: existing } = await supabase
+    .from("friendships")
+    .select("id, status")
+    .eq("pair_key", pairKey)
+    .maybeSingle();
 
   if (existing) {
     if (existing.status === "ACCEPTED") {
@@ -71,29 +77,40 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  let request;
-  try {
-    request = await prisma.friendship.create({
-      data: {
-        requesterId: me.id,
-        addresseeId: target.id,
-        pairKey,
-        status: "PENDING",
-      },
-      select: { id: true, status: true, createdAt: true, addresseeId: true },
-    });
-  } catch (err) {
-    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+  const { data: request, error } = await supabase
+    .from("friendships")
+    .insert({
+      id: genId(),
+      requester_id: me.id,
+      addressee_id: target.id,
+      pair_key: pairKey,
+      status: "PENDING",
+    })
+    .select("id, status, created_at, addressee_id")
+    .single();
+
+  if (error) {
+    if (error.code === "23505") {
       return NextResponse.json({ error: "Friend request already exists" }, { status: 409 });
     }
-    throw err;
+    return NextResponse.json({ error: "Could not send friend request" }, { status: 500 });
   }
 
   await emitRealtimeEvent([target.id], "friend:request", {
     requestId: request.id,
     from: { id: me.id, username: me.username, avatarUrl: me.avatarUrl },
-    createdAt: request.createdAt.toISOString(),
+    createdAt: request.created_at,
   });
 
-  return NextResponse.json({ request }, { status: 201 });
+  return NextResponse.json(
+    {
+      request: {
+        id: request.id,
+        status: request.status,
+        createdAt: request.created_at,
+        addresseeId: request.addressee_id,
+      },
+    },
+    { status: 201 }
+  );
 }

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { getSupabaseAdmin } from "@/lib/supabase";
 import { SESSION_COOKIE, clearSessionCookie } from "@/lib/session";
 
 export async function POST(req: NextRequest) {
@@ -9,16 +9,20 @@ export async function POST(req: NextRequest) {
     : req.cookies.get(SESSION_COOKIE)?.value;
 
   if (token) {
-    const session = await prisma.authSession.findUnique({
-      where: { token },
-      select: { userId: true },
-    });
-    await prisma.authSession.deleteMany({ where: { token } });
+    const supabase = getSupabaseAdmin();
+    const { data: session } = await supabase
+      .from("auth_sessions")
+      .select("user_id")
+      .eq("token", token)
+      .maybeSingle();
+
+    await supabase.from("auth_sessions").delete().eq("token", token);
+
     if (session) {
-      await prisma.user.update({
-        where: { id: session.userId },
-        data: { status: "OFFLINE", lastSeenAt: new Date() },
-      });
+      await supabase
+        .from("users")
+        .update({ status: "OFFLINE", last_seen_at: new Date().toISOString() })
+        .eq("id", session.user_id);
     }
   }
   const res = NextResponse.json({ ok: true });

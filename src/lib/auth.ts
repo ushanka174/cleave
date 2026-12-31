@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { getSupabaseAdmin } from "@/lib/supabase";
 
 export interface AuthUser {
   id: string;
@@ -15,13 +15,25 @@ export async function getAuthUser(req: NextRequest): Promise<AuthUser | null> {
 
   if (!token) return null;
 
-  const session = await prisma.authSession.findUnique({
-    where: { token },
-    include: {
-      user: { select: { id: true, username: true, avatarUrl: true } },
-    },
-  });
+  const supabase = getSupabaseAdmin();
+  const { data: session } = await supabase
+    .from("auth_sessions")
+    .select("expires_at, user_id")
+    .eq("token", token)
+    .maybeSingle();
 
-  if (!session || session.expiresAt < new Date()) return null;
-  return session.user;
+  if (!session || new Date(session.expires_at) < new Date()) return null;
+
+  const { data: user } = await supabase
+    .from("users")
+    .select("id, username, avatar_url")
+    .eq("id", session.user_id)
+    .maybeSingle();
+
+  if (!user) return null;
+  return {
+    id: user.id,
+    username: user.username,
+    avatarUrl: user.avatar_url ?? null,
+  };
 }

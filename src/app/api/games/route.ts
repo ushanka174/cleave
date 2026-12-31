@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { Prisma } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
+import { genId, getSupabaseAdmin } from "@/lib/supabase";
 import { getAuthUser } from "@/lib/auth";
 import { sceneDataSchema, validateSceneSize } from "@/lib/scene-schema";
 import { DEFAULT_BASEPLATE_SCENE } from "@/lib/default-scene";
@@ -22,28 +21,56 @@ export async function GET(req: NextRequest) {
   const rawLimit = limitParam ? Number(limitParam) : NaN;
   const page = Number.isFinite(rawPage) ? Math.max(1, Math.floor(rawPage)) : 1;
   const limit = Number.isFinite(rawLimit) ? Math.min(50, Math.max(1, Math.floor(rawLimit))) : 20;
-  const skip = (page - 1) * limit;
+  const from = (page - 1) * limit;
+  const to = from + limit - 1;
 
-  const [items, total] = await Promise.all([
-    prisma.game.findMany({
-      where: { isPublished: true },
-      orderBy: { updatedAt: "desc" },
-      skip,
-      take: limit,
-      select: {
-        id: true,
-        title: true,
-        description: true,
-        thumbnailUrl: true,
-        updatedAt: true,
-        owner: { select: { id: true, username: true, avatarUrl: true } },
-        _count: { select: { sessions: { where: { status: { in: ["OPEN", "FULL"] } } } } },
-      },
-    }),
-    prisma.game.count({ where: { isPublished: true } }),
+  const supabase = getSupabaseAdmin();
+  const { data: games, count, error } = await supabase
+    .from("games")
+    .select("id, title, description, thumbnail_url, updated_at, owner_id", { count: "exact" })
+    .eq("is_published", true)
+    .order("updated_at", { ascending: false })
+    .range(from, to);
+
+  if (error) {
+    return NextResponse.json({ error: "Failed to load games" }, { status: 500 });
+  }
+
+  const rows = games ?? [];
+  const ownerIds = [...new Set(rows.map((g) => g.owner_id))];
+  const gameIds = rows.map((g) => g.id);
+
+  const [ownersRes, sessionsRes] = await Promise.all([
+    ownerIds.length > 0
+      ? supabase.from("users").select("id, username, avatar_url").in("id", ownerIds)
+      : Promise.resolve({ data: [] as Array<{ id: string; username: string; avatar_url: string | null }> }),
+    gameIds.length > 0
+      ? supabase.from("game_sessions").select("game_id").in("game_id", gameIds).in("status", ["OPEN", "FULL"])
+      : Promise.resolve({ data: [] as Array<{ game_id: string }> }),
   ]);
 
-  return NextResponse.json({ items, page, limit, total });
+  const ownerMap = new Map((ownersRes.data ?? []).map((u) => [u.id, u]));
+  const sessionCounts = new Map<string, number>();
+  for (const s of sessionsRes.data ?? []) {
+    sessionCounts.set(s.game_id, (sessionCounts.get(s.game_id) ?? 0) + 1);
+  }
+
+  const items = rows.map((g) => {
+    const owner = ownerMap.get(g.owner_id);
+    return {
+      id: g.id,
+      title: g.title,
+      description: g.description,
+      thumbnailUrl: g.thumbnail_url,
+      updatedAt: g.updated_at,
+      owner: owner
+        ? { id: owner.id, username: owner.username, avatarUrl: owner.avatar_url ?? null }
+        : { id: g.owner_id, username: "Unknown", avatarUrl: null },
+      _count: { sessions: sessionCounts.get(g.id) ?? 0 },
+    };
+  });
+
+  return NextResponse.json({ items, page, limit, total: count ?? 0 });
 }
 
 // POST /api/games — create draft game with initial version
@@ -62,24 +89,63 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: sizeCheck.error }, { status: 413 });
   }
 
-  const game = await prisma.game.create({
-    data: {
-      ownerId: me.id,
-      title: parsed.data.title,
-      description: parsed.data.description ?? "",
-      thumbnailUrl: parsed.data.thumbnailUrl ?? "/assets/baseplate-thumb.jpg",
-      isPublished: false,
-      versions: {
-        create: {
-          sceneData: initialScene as unknown as Prisma.InputJsonValue,
-          label: "manual",
-        },
-      },
-    },
-    include: {
-      versions: { orderBy: { createdAt: "desc" }, take: 1 },
-    },
+  const supabase = getSupabaseAdmin();
+  const gameId = genId();
+  const versionId = genId();
+  const now = new Date().toISOString();
+
+  const { error: gameErr } = await supabase.from("games").insert({
+    id: gameId,
+    owner_id: me.id,
+    title: parsed.data.title,
+    description: parsed.data.description ?? "",
+    thumbnail_url: parsed.data.thumbnailUrl ?? "/assets/baseplate-thumb.jpg",
+    is_published: false,
+    updated_at: now,
   });
 
-  return NextResponse.json({ game }, { status: 201 });
+  if (gameErr) {
+    return NextResponse.json({ error: "Failed to create game" }, { status: 500 });
+  }
+
+  const { data: version, error: verErr } = await supabase
+    .from("game_versions")
+    .insert({
+      id: versionId,
+      game_id: gameId,
+      scene_data: initialScene,
+      label: "manual",
+    })
+    .select("id, game_id, scene_data, label, created_at")
+    .single();
+
+  if (verErr) {
+    await supabase.from("games").delete().eq("id", gameId);
+    return NextResponse.json({ error: "Failed to create initial version" }, { status: 500 });
+  }
+
+  return NextResponse.json(
+    {
+      game: {
+        id: gameId,
+        ownerId: me.id,
+        title: parsed.data.title,
+        description: parsed.data.description ?? "",
+        thumbnailUrl: parsed.data.thumbnailUrl ?? "/assets/baseplate-thumb.jpg",
+        isPublished: false,
+        currentVersionId: null,
+        updatedAt: now,
+        versions: [
+          {
+            id: version.id,
+            gameId: version.game_id,
+            sceneData: version.scene_data,
+            label: version.label,
+            createdAt: version.created_at,
+          },
+        ],
+      },
+    },
+    { status: 201 }
+  );
 }

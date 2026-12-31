@@ -1,12 +1,33 @@
 import http from "node:http";
 import crypto from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
-import { PrismaClient, UserStatus } from "@prisma/client";
+import { getSupabaseAdmin, type UserStatus } from "./supabase";
 
 const OFFLINE_GRACE_MS = Number(process.env.OFFLINE_GRACE_MS ?? 30_000);
 const GAME_WS_BASE_URL = process.env.GAME_WS_BASE_URL ?? "ws://localhost:3000";
 const WS_INTERNAL_SECRET = process.env.WS_INTERNAL_SECRET ?? "";
+const DEFAULT_MAX_PLAYERS = Number(process.env.DEFAULT_MAX_PLAYERS ?? 24);
+const MAX_CHAT_LEN = 200;
+const CHAT_COOLDOWN_MS = 350;
+
 const consumedTicketJtis = new Map<string, number>();
+
+interface AuthedSocket extends WebSocket {
+  userId: string;
+  username: string;
+  isAlive: boolean;
+  chatGameId: string | null;
+  lastChatAt: number;
+}
+
+interface OutboundMessage {
+  event: string;
+  payload: Record<string, unknown>;
+}
+
+const userSockets = new Map<string, Set<AuthedSocket>>();
+const chatRooms = new Map<string, Set<AuthedSocket>>();
+const offlineTimers = new Map<string, NodeJS.Timeout>();
 
 function verifyAndConsumeTicket(ticket: string): { userId: string } | null {
   if (!WS_INTERNAL_SECRET) return null;
@@ -36,7 +57,6 @@ function verifyAndConsumeTicket(ticket: string): { userId: string } | null {
     const nowSec = Math.floor(Date.now() / 1000);
     if (parsed.exp <= nowSec) return null;
 
-    // Prune expired entries opportunistically
     for (const [jti, exp] of consumedTicketJtis) {
       if (exp <= nowSec) consumedTicketJtis.delete(jti);
     }
@@ -49,26 +69,21 @@ function verifyAndConsumeTicket(ticket: string): { userId: string } | null {
   }
 }
 
-interface AuthedSocket extends WebSocket {
-  userId: string;
-  username: string;
-  isAlive: boolean;
-  chatGameId: string | null;
-  lastChatAt: number;
+function send(ws: WebSocket, msg: OutboundMessage) {
+  if (ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify(msg));
+  }
 }
 
-interface OutboundMessage {
-  event: string;
-  payload: Record<string, unknown>;
+export function emitToUsers(targetUserIds: string[], msg: OutboundMessage) {
+  for (const uid of targetUserIds) {
+    const sockets = userSockets.get(uid);
+    if (!sockets) continue;
+    for (const sock of sockets) {
+      send(sock, msg);
+    }
+  }
 }
-
-const prisma = new PrismaClient();
-const userSockets = new Map<string, Set<AuthedSocket>>();
-const chatRooms = new Map<string, Set<AuthedSocket>>();
-const offlineTimers = new Map<string, NodeJS.Timeout>();
-
-const MAX_CHAT_LEN = 200;
-const CHAT_COOLDOWN_MS = 350;
 
 function leaveChatRoom(ws: AuthedSocket) {
   if (!ws.chatGameId) return;
@@ -100,31 +115,15 @@ function broadcastToRoom(gameId: string, msg: OutboundMessage) {
   }
 }
 
-function send(ws: WebSocket, msg: OutboundMessage) {
-  if (ws.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify(msg));
-  }
-}
-
-export function emitToUsers(targetUserIds: string[], msg: OutboundMessage) {
-  for (const uid of targetUserIds) {
-    const sockets = userSockets.get(uid);
-    if (!sockets) continue;
-    for (const sock of sockets) {
-      send(sock, msg);
-    }
-  }
-}
-
 async function getAcceptedFriendIds(userId: string): Promise<string[]> {
-  const rows = await prisma.friendship.findMany({
-    where: {
-      status: "ACCEPTED",
-      OR: [{ requesterId: userId }, { addresseeId: userId }],
-    },
-    select: { requesterId: true, addresseeId: true },
-  });
-  return rows.map((r) => (r.requesterId === userId ? r.addresseeId : r.requesterId));
+  const supabase = getSupabaseAdmin();
+  const { data } = await supabase
+    .from("friendships")
+    .select("requester_id, addressee_id")
+    .eq("status", "ACCEPTED")
+    .or(`requester_id.eq.${userId},addressee_id.eq.${userId}`);
+
+  return (data ?? []).map((r) => (r.requester_id === userId ? r.addressee_id : r.requester_id));
 }
 
 async function broadcastPresenceToFriends(
@@ -147,16 +146,20 @@ async function broadcastPresenceToFriends(
 }
 
 async function resolveToken(req: http.IncomingMessage) {
+  const supabase = getSupabaseAdmin();
+
   if (req.url) {
     const parsed = new URL(req.url, "http://localhost");
     const ticket = parsed.searchParams.get("ticket");
     if (ticket) {
       const verified = verifyAndConsumeTicket(ticket);
       if (!verified) return null;
-      return prisma.user.findUnique({
-        where: { id: verified.userId },
-        select: { id: true, username: true, status: true },
-      });
+      const { data: user } = await supabase
+        .from("users")
+        .select("id, username, status")
+        .eq("id", verified.userId)
+        .maybeSingle();
+      return user;
     }
   }
 
@@ -164,103 +167,170 @@ async function resolveToken(req: http.IncomingMessage) {
   const bearer = auth?.startsWith("Bearer ") ? auth.slice(7).trim() : null;
   if (!bearer) return null;
 
-  const session = await prisma.authSession.findUnique({
-    where: { token: bearer },
-    include: { user: { select: { id: true, username: true, status: true } } },
-  });
-  if (!session || session.expiresAt < new Date()) return null;
-  return session.user;
+  const { data: session } = await supabase
+    .from("auth_sessions")
+    .select("expires_at, user_id")
+    .eq("token", bearer)
+    .maybeSingle();
+
+  if (!session || new Date(session.expires_at) < new Date()) return null;
+
+  const { data: user } = await supabase
+    .from("users")
+    .select("id, username, status")
+    .eq("id", session.user_id)
+    .maybeSingle();
+
+  return user;
 }
 
 async function handleJoinFriend(ws: AuthedSocket, friendUserId: string): Promise<void> {
+  const supabase = getSupabaseAdmin();
   const pairKey = [ws.userId, friendUserId].sort().join(":");
-  const friendship = await prisma.friendship.findUnique({ where: { pairKey } });
+
+  const { data: friendship } = await supabase
+    .from("friendships")
+    .select("status")
+    .eq("pair_key", pairKey)
+    .maybeSingle();
+
   if (!friendship || friendship.status !== "ACCEPTED") {
     return send(ws, { event: "session:join:error", payload: { error: "Not friends" } });
   }
 
-  const friendMembership = await prisma.sessionPlayer.findFirst({
-    where: {
-      userId: friendUserId,
-      session: { status: { in: ["OPEN", "FULL"] } },
-    },
-    orderBy: { joinedAt: "desc" },
-    include: {
-      session: {
-        include: {
-          game: { select: { id: true, title: true, isPublished: true, ownerId: true } },
-          _count: { select: { players: true } },
-        },
-      },
-    },
-  });
+  const { data: memberships } = await supabase
+    .from("session_players")
+    .select("session_id, joined_at")
+    .eq("user_id", friendUserId)
+    .order("joined_at", { ascending: false })
+    .limit(5);
 
-  if (!friendMembership) {
+  let friendSession: {
+    id: string;
+    game_id: string;
+    status: string;
+    max_players: number;
+    server_url: string | null;
+  } | null = null;
+
+  if (memberships && memberships.length > 0) {
+    const { data: activeSessions } = await supabase
+      .from("game_sessions")
+      .select("id, game_id, status, max_players, server_url")
+      .in(
+        "id",
+        memberships.map((m) => m.session_id)
+      )
+      .in("status", ["OPEN", "FULL"]);
+
+    const byId = new Map((activeSessions ?? []).map((s) => [s.id, s]));
+    for (const m of memberships) {
+      const found = byId.get(m.session_id);
+      if (found) {
+        friendSession = found;
+        break;
+      }
+    }
+  }
+
+  if (!friendSession) {
     return send(ws, {
       event: "session:join:error",
       payload: { error: "Friend is not currently in a game" },
     });
   }
 
-  const friendSession = friendMembership.session;
-  const game = friendSession.game;
+  const { data: game } = await supabase
+    .from("games")
+    .select("id, title, is_published, owner_id")
+    .eq("id", friendSession.game_id)
+    .maybeSingle();
 
-  if (!game.isPublished && game.ownerId !== ws.userId) {
+  if (!game || (!game.is_published && game.owner_id !== ws.userId)) {
     return send(ws, {
       event: "session:join:error",
       payload: { error: "Game is not published" },
     });
   }
 
-  let targetSession =
-    friendSession._count.players < friendSession.maxPlayers ? friendSession : null;
+  const { count: friendCount } = await supabase
+    .from("session_players")
+    .select("user_id", { count: "exact", head: true })
+    .eq("session_id", friendSession.id);
+
+  let targetSession: {
+    id: string;
+    game_id: string;
+    max_players: number;
+    server_url: string | null;
+  } | null = (friendCount ?? 0) < friendSession.max_players ? friendSession : null;
 
   if (!targetSession) {
-    const candidates = await prisma.gameSession.findMany({
-      where: { gameId: game.id, status: "OPEN" },
-      include: { _count: { select: { players: true } } },
-      orderBy: { createdAt: "asc" },
-      take: 10,
-    });
-    targetSession = candidates.find((c) => c._count.players < c.maxPlayers) ?? null;
-  }
+    const { data: candidates } = await supabase
+      .from("game_sessions")
+      .select("id, game_id, max_players, server_url")
+      .eq("game_id", game.id)
+      .eq("status", "OPEN")
+      .order("created_at", { ascending: true })
+      .limit(10);
 
-  if (!targetSession) {
-    targetSession = await prisma.gameSession.create({
-      data: {
-        gameId: game.id,
-        hostUserId: ws.userId,
-        status: "OPEN",
-        maxPlayers: Number(process.env.DEFAULT_MAX_PLAYERS ?? 24),
-        serverUrl: `${GAME_WS_BASE_URL}/game`,
-      },
-      include: { _count: { select: { players: true } } },
-    });
-  }
-
-  await prisma.$transaction(async (tx) => {
-    await tx.sessionPlayer.upsert({
-      where: { sessionId_userId: { sessionId: targetSession.id, userId: ws.userId } },
-      create: { sessionId: targetSession.id, userId: ws.userId },
-      update: { joinedAt: new Date() },
-    });
-    const playerCount = await tx.sessionPlayer.count({
-      where: { sessionId: targetSession.id },
-    });
-    if (playerCount >= targetSession.maxPlayers) {
-      await tx.gameSession.update({
-        where: { id: targetSession.id },
-        data: { status: "FULL" },
-      });
+    for (const c of candidates ?? []) {
+      const { count } = await supabase
+        .from("session_players")
+        .select("user_id", { count: "exact", head: true })
+        .eq("session_id", c.id);
+      if ((count ?? 0) < c.max_players) {
+        targetSession = c;
+        break;
+      }
     }
-    await tx.user.update({
-      where: { id: ws.userId },
-      data: { status: "IN_GAME", lastSeenAt: new Date() },
-    });
-  });
+  }
+
+  if (!targetSession) {
+    const { data: created, error } = await supabase
+      .from("game_sessions")
+      .insert({
+        id: crypto.randomUUID(),
+        game_id: game.id,
+        host_user_id: ws.userId,
+        status: "OPEN",
+        max_players: DEFAULT_MAX_PLAYERS,
+        server_url: `${GAME_WS_BASE_URL}/game`,
+      })
+      .select("id, game_id, max_players, server_url")
+      .single();
+
+    if (error || !created) {
+      return send(ws, { event: "session:join:error", payload: { error: "Could not create session" } });
+    }
+    targetSession = created;
+  }
+
+  await supabase.from("session_players").upsert(
+    {
+      session_id: targetSession.id,
+      user_id: ws.userId,
+      joined_at: new Date().toISOString(),
+    },
+    { onConflict: "session_id,user_id" }
+  );
+
+  const { count: updatedCount } = await supabase
+    .from("session_players")
+    .select("user_id", { count: "exact", head: true })
+    .eq("session_id", targetSession.id);
+
+  if ((updatedCount ?? 0) >= targetSession.max_players) {
+    await supabase.from("game_sessions").update({ status: "FULL" }).eq("id", targetSession.id);
+  }
+
+  await supabase
+    .from("users")
+    .update({ status: "IN_GAME", last_seen_at: new Date().toISOString() })
+    .eq("id", ws.userId);
 
   const joinToken = crypto.randomBytes(24).toString("base64url");
-  const joinUrl = `${targetSession.serverUrl ?? `${GAME_WS_BASE_URL}/game`}?sessionId=${targetSession.id}&token=${joinToken}`;
+  const joinUrl = `${targetSession.server_url ?? `${GAME_WS_BASE_URL}/game`}?sessionId=${targetSession.id}&token=${joinToken}`;
 
   send(ws, {
     event: "session:join",
@@ -324,10 +394,10 @@ export function attachPresenceServer(server: http.Server) {
 
     if (isFirstSocket) {
       const nextStatus: UserStatus = user.status === "IN_GAME" ? "IN_GAME" : "ONLINE";
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { status: nextStatus, lastSeenAt: new Date() },
-      });
+      await getSupabaseAdmin()
+        .from("users")
+        .update({ status: nextStatus, last_seen_at: new Date().toISOString() })
+        .eq("id", user.id);
       await broadcastPresenceToFriends(user.id, nextStatus);
     }
 
@@ -346,29 +416,36 @@ export function attachPresenceServer(server: http.Server) {
           await handleJoinFriend(ws, msg.payload.friendUserId);
         } else if (msg.event === "session:leave" && typeof msg.payload?.sessionId === "string") {
           const leftSessionId = msg.payload.sessionId;
-          await prisma.$transaction(async (tx) => {
-            await tx.sessionPlayer.deleteMany({
-              where: { sessionId: leftSessionId, userId: ws.userId },
-            });
-            const remaining = await tx.sessionPlayer.count({
-              where: { sessionId: leftSessionId },
-            });
-            if (remaining === 0) {
-              await tx.gameSession.updateMany({
-                where: { id: leftSessionId, status: { in: ["OPEN", "FULL"] } },
-                data: { status: "CLOSED" },
-              });
-            } else {
-              await tx.gameSession.updateMany({
-                where: { id: leftSessionId, status: "FULL" },
-                data: { status: "OPEN" },
-              });
-            }
-            await tx.user.update({
-              where: { id: ws.userId },
-              data: { status: "ONLINE", lastSeenAt: new Date() },
-            });
-          });
+          const supabase = getSupabaseAdmin();
+          await supabase
+            .from("session_players")
+            .delete()
+            .eq("session_id", leftSessionId)
+            .eq("user_id", ws.userId);
+
+          const { count: remaining } = await supabase
+            .from("session_players")
+            .select("user_id", { count: "exact", head: true })
+            .eq("session_id", leftSessionId);
+
+          if ((remaining ?? 0) === 0) {
+            await supabase
+              .from("game_sessions")
+              .update({ status: "CLOSED", updated_at: new Date().toISOString() })
+              .eq("id", leftSessionId)
+              .in("status", ["OPEN", "FULL"]);
+          } else {
+            await supabase
+              .from("game_sessions")
+              .update({ status: "OPEN", updated_at: new Date().toISOString() })
+              .eq("id", leftSessionId)
+              .eq("status", "FULL");
+          }
+
+          await supabase
+            .from("users")
+            .update({ status: "ONLINE", last_seen_at: new Date().toISOString() })
+            .eq("id", ws.userId);
           await broadcastPresenceToFriends(ws.userId, "ONLINE", null);
         } else if (msg.event === "chat:join" && typeof msg.payload?.gameId === "string") {
           const gameId = msg.payload.gameId.trim();
@@ -423,13 +500,12 @@ export function attachPresenceServer(server: http.Server) {
         offlineTimers.delete(user.id);
         if (userSockets.has(user.id)) return;
 
-        await prisma.$transaction([
-          prisma.sessionPlayer.deleteMany({ where: { userId: user.id } }),
-          prisma.user.update({
-            where: { id: user.id },
-            data: { status: "OFFLINE", lastSeenAt: new Date() },
-          }),
-        ]);
+        const supabase = getSupabaseAdmin();
+        await supabase.from("session_players").delete().eq("user_id", user.id);
+        await supabase
+          .from("users")
+          .update({ status: "OFFLINE", last_seen_at: new Date().toISOString() })
+          .eq("id", user.id);
         await broadcastPresenceToFriends(user.id, "OFFLINE", null);
       }, OFFLINE_GRACE_MS);
 

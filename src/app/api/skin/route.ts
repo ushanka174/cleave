@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
+import { getSupabaseAdmin } from "@/lib/supabase";
 import { getAuthUser } from "@/lib/auth";
 
 const DEFAULT_SKIN = {
@@ -33,10 +33,13 @@ export async function GET(req: NextRequest) {
   const me = await getAuthUser(req);
   if (!me) return NextResponse.json({ skin: DEFAULT_SKIN });
 
-  const user = await prisma.user.findUnique({
-    where: { id: me.id },
-    select: { skin: true },
-  });
+  const supabase = getSupabaseAdmin();
+  const { data: user } = await supabase
+    .from("users")
+    .select("skin")
+    .eq("id", me.id)
+    .maybeSingle();
+
   return NextResponse.json({
     skin: { ...DEFAULT_SKIN, ...(user?.skin as Record<string, unknown> | null) },
   });
@@ -51,10 +54,15 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ error: "Invalid avatar settings" }, { status: 400 });
   }
 
-  await prisma.user.update({
-    where: { id: me.id },
-    data: { skin: parsed.data },
-  });
+  const supabase = getSupabaseAdmin();
+  const { error } = await supabase
+    .from("users")
+    .update({ skin: parsed.data })
+    .eq("id", me.id);
+
+  if (error) {
+    return NextResponse.json({ error: "Could not save avatar" }, { status: 500 });
+  }
 
   return NextResponse.json({ skin: parsed.data });
 }

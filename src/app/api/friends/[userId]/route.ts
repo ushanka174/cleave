@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { getSupabaseAdmin } from "@/lib/supabase";
 import { getAuthUser } from "@/lib/auth";
 import { makePairKey } from "@/lib/friends";
 
@@ -12,12 +12,17 @@ export async function DELETE(
   if (!me) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const pairKey = makePairKey(me.id, userId);
-  const existing = await prisma.friendship.findUnique({ where: { pairKey } });
+  const supabase = getSupabaseAdmin();
+  const { data: existing } = await supabase
+    .from("friendships")
+    .select("id, status")
+    .eq("pair_key", pairKey)
+    .maybeSingle();
 
   if (!existing || existing.status !== "ACCEPTED") {
     return NextResponse.json({ error: "Friendship not found" }, { status: 404 });
   }
 
-  await prisma.friendship.delete({ where: { id: existing.id } });
+  await supabase.from("friendships").delete().eq("id", existing.id);
   return NextResponse.json({ ok: true });
 }

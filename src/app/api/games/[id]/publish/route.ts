@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { getSupabaseAdmin } from "@/lib/supabase";
 import { getAuthUser } from "@/lib/auth";
 
-// POST /api/games/:id/publish — flip isPublished, promote latest version to live
+// POST /api/games/:id/publish — flip is_published, promote latest version to live
 export async function POST(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
@@ -11,29 +11,51 @@ export async function POST(
   const me = await getAuthUser(req);
   if (!me) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const game = await prisma.game.findUnique({
-    where: { id: id },
-    include: { versions: { orderBy: { createdAt: "desc" }, take: 1 } },
-  });
+  const supabase = getSupabaseAdmin();
+  const { data: game } = await supabase
+    .from("games")
+    .select("id, owner_id")
+    .eq("id", id)
+    .maybeSingle();
 
   if (!game) return NextResponse.json({ error: "Game not found" }, { status: 404 });
-  if (game.ownerId !== me.id) {
+  if (game.owner_id !== me.id) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const latest = game.versions[0];
+  const { data: latest } = await supabase
+    .from("game_versions")
+    .select("id")
+    .eq("game_id", game.id)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
   if (!latest) {
     return NextResponse.json({ error: "No saved version to publish" }, { status: 400 });
   }
 
-  const updated = await prisma.game.update({
-    where: { id: game.id },
-    data: {
-      isPublished: true,
-      currentVersionId: latest.id,
-    },
-    select: { id: true, isPublished: true, currentVersionId: true, updatedAt: true },
-  });
+  const { data: updated, error } = await supabase
+    .from("games")
+    .update({
+      is_published: true,
+      current_version_id: latest.id,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", game.id)
+    .select("id, is_published, current_version_id, updated_at")
+    .single();
 
-  return NextResponse.json({ game: updated });
+  if (error || !updated) {
+    return NextResponse.json({ error: "Failed to publish game" }, { status: 500 });
+  }
+
+  return NextResponse.json({
+    game: {
+      id: updated.id,
+      isPublished: updated.is_published,
+      currentVersionId: updated.current_version_id,
+      updatedAt: updated.updated_at,
+    },
+  });
 }

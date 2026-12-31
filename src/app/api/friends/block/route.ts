@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
+import { genId, getSupabaseAdmin } from "@/lib/supabase";
 import { getAuthUser } from "@/lib/auth";
 import { makePairKey } from "@/lib/friends";
 
@@ -20,29 +20,33 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Cannot block yourself" }, { status: 400 });
   }
 
-  const target = await prisma.user.findUnique({
-    where: { id: targetUserId },
-    select: { id: true },
-  });
+  const supabase = getSupabaseAdmin();
+  const { data: target } = await supabase
+    .from("users")
+    .select("id")
+    .eq("id", targetUserId)
+    .maybeSingle();
+
   if (!target) {
     return NextResponse.json({ error: "User not found" }, { status: 404 });
   }
 
   const pairKey = makePairKey(me.id, targetUserId);
-  await prisma.friendship.upsert({
-    where: { pairKey },
-    create: {
-      requesterId: me.id,
-      addresseeId: targetUserId,
-      pairKey,
+  const { error } = await supabase.from("friendships").upsert(
+    {
+      id: genId(),
+      requester_id: me.id,
+      addressee_id: targetUserId,
+      pair_key: pairKey,
       status: "BLOCKED",
+      updated_at: new Date().toISOString(),
     },
-    update: {
-      requesterId: me.id,
-      addresseeId: targetUserId,
-      status: "BLOCKED",
-    },
-  });
+    { onConflict: "pair_key" }
+  );
+
+  if (error) {
+    return NextResponse.json({ error: "Could not block user" }, { status: 500 });
+  }
 
   return NextResponse.json({ ok: true });
 }
