@@ -1764,6 +1764,7 @@
         swordMeshes.push(sm);
       }
       swordPivot.add(swordGroup);
+      swordPivot.visible = false;
       rightArm.add(swordPivot);
 
       const partGeos = [];

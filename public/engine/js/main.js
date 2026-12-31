@@ -1413,7 +1413,7 @@
       _setLoading(12, 'Building character & weapons...');
       await _yieldFrame();
       initR6Assets();
-      // sword excluded per project config
+      initSwordAsset();
 
       _setLoading(26, 'Loading game configs & map...');
       await _yieldFrame();
