@@ -43,6 +43,6 @@ services:
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
       - key: WS_INTERNAL_SECRET
-        generateValue: true
+        sync: false
       - key: GAME_WS_BASE_URL
         sync: false
