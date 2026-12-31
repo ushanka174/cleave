@@ -1,0 +1,147 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserStatus {
+  ONLINE
+  OFFLINE
+  IN_GAME
+}
+
+enum FriendshipStatus {
+  PENDING
+  ACCEPTED
+  BLOCKED
+}
+
+enum GameSessionStatus {
+  STARTING
+  OPEN
+  FULL
+  CLOSED
+}
+
+model User {
+  id           String     @id @default(cuid())
+  username     String     @unique
+  usernameKey  String     @unique @map("username_key")
+  passwordHash String?    @map("password_hash")
+  avatarUrl    String?    @map("avatar_url")
+  status       UserStatus @default(OFFLINE)
+  lastSeenAt   DateTime?  @map("last_seen_at")
+  skin         Json?
+  prefs        Json?
+  createdAt    DateTime   @default(now()) @map("created_at")
+
+  authSessions    AuthSession[]
+  sentFriendships Friendship[]    @relation("RequesterFriendships")
+  recvFriendships Friendship[]    @relation("AddresseeFriendships")
+  games           Game[]
+  hostedSessions  GameSession[]   @relation("HostSessions")
+  sessionPlayers  SessionPlayer[]
+
+  @@map("users")
+}
+
+model AuthSession {
+  token     String   @id
+  userId    String   @map("user_id")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("auth_sessions")
+}
+
+model Friendship {
+  id          String           @id @default(cuid())
+  requesterId String           @map("requester_id")
+  addresseeId String           @map("addressee_id")
+  pairKey     String           @unique @map("pair_key")
+  status      FriendshipStatus @default(PENDING)
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  requester User @relation("RequesterFriendships", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee User @relation("AddresseeFriendships", fields: [addresseeId], references: [id], onDelete: Cascade)
+
+  @@index([requesterId, status])
+  @@index([addresseeId, status])
+  @@index([requesterId, createdAt])
+  @@map("friendships")
+}
+
+model Game {
+  id               String   @id @default(cuid())
+  ownerId          String   @map("owner_id")
+  title            String
+  description      String   @default("")
+  thumbnailUrl     String?  @map("thumbnail_url")
+  isPublished      Boolean  @default(false) @map("is_published")
+  currentVersionId String?  @unique @map("current_version_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  owner          User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  versions       GameVersion[] @relation("GameVersions")
+  currentVersion GameVersion?  @relation("LiveGameVersion", fields: [currentVersionId], references: [id], onDelete: SetNull)
+  sessions       GameSession[]
+
+  @@index([ownerId])
+  @@index([isPublished, updatedAt(sort: Desc)])
+  @@map("games")
+}
+
+model GameVersion {
+  id        String   @id @default(cuid())
+  gameId    String   @map("game_id")
+  sceneData Json     @map("scene_data")
+  label     String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  game        Game  @relation("GameVersions", fields: [gameId], references: [id], onDelete: Cascade)
+  liveForGame Game? @relation("LiveGameVersion")
+
+  @@index([gameId, createdAt(sort: Desc)])
+  @@map("game_versions")
+}
+
+model GameSession {
+  id         String            @id @default(cuid())
+  gameId     String            @map("game_id")
+  hostUserId String            @map("host_user_id")
+  status     GameSessionStatus @default(OPEN)
+  maxPlayers Int               @default(24) @map("max_players")
+  serverUrl  String?           @map("server_url")
+  createdAt  DateTime          @default(now()) @map("created_at")
+  updatedAt  DateTime          @updatedAt @map("updated_at")
+
+  game    Game            @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  host    User            @relation("HostSessions", fields: [hostUserId], references: [id], onDelete: Cascade)
+  players SessionPlayer[]
+
+  @@index([gameId, status])
+  @@map("game_sessions")
+}
+
+model SessionPlayer {
+  sessionId String   @map("session_id")
+  userId    String   @map("user_id")
+  joinedAt  DateTime @default(now()) @map("joined_at")
+
+  session GameSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([sessionId, userId])
+  @@index([userId])
+  @@map("session_players")
+}
