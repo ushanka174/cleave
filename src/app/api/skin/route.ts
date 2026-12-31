@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getAuthUser } from "@/lib/auth";
 
-export const DEFAULT_SKIN = {
+const DEFAULT_SKIN = {
   head: "#fcd5b5",
   torso: "#dc2626",
   leftArm: "#fcd5b5",
