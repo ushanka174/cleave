@@ -53,6 +53,8 @@ interface AuthedSocket extends WebSocket {
   userId: string;
   username: string;
   isAlive: boolean;
+  chatGameId: string | null;
+  lastChatAt: number;
 }
 
 interface OutboundMessage {
@@ -62,7 +64,41 @@ interface OutboundMessage {
 
 const prisma = new PrismaClient();
 const userSockets = new Map<string, Set<AuthedSocket>>();
+const chatRooms = new Map<string, Set<AuthedSocket>>();
 const offlineTimers = new Map<string, NodeJS.Timeout>();
+
+const MAX_CHAT_LEN = 200;
+const CHAT_COOLDOWN_MS = 350;
+
+function leaveChatRoom(ws: AuthedSocket) {
+  if (!ws.chatGameId) return;
+  const room = chatRooms.get(ws.chatGameId);
+  if (room) {
+    room.delete(ws);
+    if (room.size === 0) chatRooms.delete(ws.chatGameId);
+  }
+  ws.chatGameId = null;
+}
+
+function joinChatRoom(ws: AuthedSocket, gameId: string) {
+  if (ws.chatGameId === gameId) return;
+  leaveChatRoom(ws);
+  let room = chatRooms.get(gameId);
+  if (!room) {
+    room = new Set();
+    chatRooms.set(gameId, room);
+  }
+  room.add(ws);
+  ws.chatGameId = gameId;
+}
+
+function broadcastToRoom(gameId: string, msg: OutboundMessage) {
+  const room = chatRooms.get(gameId);
+  if (!room) return;
+  for (const sock of room) {
+    send(sock, msg);
+  }
+}
 
 function send(ws: WebSocket, msg: OutboundMessage) {
   if (ws.readyState === WebSocket.OPEN) {
@@ -269,6 +305,8 @@ export function attachPresenceServer(server: http.Server) {
     ws.userId = user.id;
     ws.username = user.username;
     ws.isAlive = true;
+    ws.chatGameId = null;
+    ws.lastChatAt = 0;
 
     const pendingTimer = offlineTimers.get(user.id);
     if (pendingTimer) {
@@ -332,6 +370,40 @@ export function attachPresenceServer(server: http.Server) {
             });
           });
           await broadcastPresenceToFriends(ws.userId, "ONLINE", null);
+        } else if (msg.event === "chat:join" && typeof msg.payload?.gameId === "string") {
+          const gameId = msg.payload.gameId.trim();
+          if (gameId.length > 0 && gameId.length <= 128) {
+            joinChatRoom(ws, gameId);
+          }
+        } else if (msg.event === "chat:leave") {
+          leaveChatRoom(ws);
+        } else if (msg.event === "chat:send" && typeof msg.payload?.text === "string") {
+          const gameId =
+            typeof msg.payload.gameId === "string" && msg.payload.gameId.trim()
+              ? msg.payload.gameId.trim()
+              : ws.chatGameId;
+          const text = msg.payload.text.trim();
+          const now = Date.now();
+          if (
+            gameId &&
+            text.length > 0 &&
+            text.length <= MAX_CHAT_LEN &&
+            now - ws.lastChatAt >= CHAT_COOLDOWN_MS
+          ) {
+            ws.lastChatAt = now;
+            if (ws.chatGameId !== gameId) joinChatRoom(ws, gameId);
+            broadcastToRoom(gameId, {
+              event: "chat:message",
+              payload: {
+                id: crypto.randomUUID(),
+                gameId,
+                userId: ws.userId,
+                username: ws.username,
+                text,
+                sentAt: new Date(now).toISOString(),
+              },
+            });
+          }
         }
       } catch {
         send(ws, { event: "error", payload: { error: "Invalid message" } });
@@ -339,6 +411,7 @@ export function attachPresenceServer(server: http.Server) {
     });
 
     ws.on("close", () => {
+      leaveChatRoom(ws);
       const set = userSockets.get(user.id);
       if (!set) return;
       set.delete(ws);

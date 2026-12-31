@@ -38,16 +38,23 @@ export function loadSceneObjects(scene: THREE.Scene, data: SceneData): LoadedWor
     const geo = new THREE.BoxGeometry(w, h, d);
     disposables.push(geo);
 
-    let mat: THREE.MeshStandardMaterial;
+    let mat: THREE.Material | THREE.Material[];
     if (obj.type === "spawn") {
       const spawnTex = makeSpawnTexture();
       disposables.push(spawnTex);
-      mat = new THREE.MeshStandardMaterial({
+      const topMat = new THREE.MeshStandardMaterial({
         map: spawnTex,
-        color: colorHex,
         roughness: 0.72,
         metalness: 0.05,
       });
+      const sideMat = new THREE.MeshStandardMaterial({
+        color: colorHex,
+        roughness: 0.78,
+        metalness: 0.04,
+      });
+      disposables.push(topMat, sideMat);
+      // BoxGeometry material order: [+X, -X, +Y (top), -Y (bottom), +Z, -Z]
+      mat = [sideMat, sideMat, topMat, sideMat, sideMat, sideMat];
     } else {
       const studTex = getBaseStudTexture(colorHex).clone();
       studTex.needsUpdate = true;
@@ -55,13 +62,14 @@ export function loadSceneObjects(scene: THREE.Scene, data: SceneData): LoadedWor
       studTex.wrapT = THREE.RepeatWrapping;
       studTex.repeat.set(Math.max(1, w / 4), Math.max(1, d / 4));
       disposables.push(studTex);
-      mat = new THREE.MeshStandardMaterial({
+      const partMat = new THREE.MeshStandardMaterial({
         map: studTex,
         roughness: isBaseplate ? 0.88 : 0.76,
         metalness: 0.04,
       });
+      disposables.push(partMat);
+      mat = partMat;
     }
-    disposables.push(mat);
 
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(cx, cy, cz);

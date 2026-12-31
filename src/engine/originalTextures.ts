@@ -186,91 +186,48 @@ export function makeSpawnTexture(): THREE.CanvasTexture {
     const cx = size / 2;
     const cy = size / 2;
 
-    // Matte architectural dark slate base
-    ctx.fillStyle = "#141416";
+    // Clean light-gray pad base (matches spawn side color nicely)
+    ctx.fillStyle = "#d4d4d8";
     ctx.fillRect(0, 0, size, size);
 
-    // Subtle precision micro-grid
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.05)";
-    ctx.lineWidth = 1;
-    for (let g = 32; g < size; g += 32) {
-      ctx.beginPath();
-      ctx.moveTo(g, 0);
-      ctx.lineTo(g, size);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(0, g);
-      ctx.lineTo(size, g);
-      ctx.stroke();
-    }
-
-    // Outer hairline border
-    ctx.strokeStyle = "#2e2e33";
+    // Subtle crisp inner frame
+    ctx.strokeStyle = "#a1a1aa";
     ctx.lineWidth = 4;
-    ctx.strokeRect(10, 10, size - 20, size - 20);
+    ctx.strokeRect(8, 8, size - 16, size - 16);
 
-    // Crisp corner brackets
-    const bLen = 26;
-    const bPad = 18;
-    ctx.strokeStyle = "#e4e4e7";
-    ctx.lineWidth = 4;
-    const corners: Array<[number, number, number, number]> = [
-      [bPad, bPad, 1, 1],
-      [size - bPad, bPad, -1, 1],
-      [bPad, size - bPad, 1, -1],
-      [size - bPad, size - bPad, -1, -1],
-    ];
-    for (const [x, y, dx, dy] of corners) {
+    // Simple original 6-ray geometric sunburst around a hollow ring
+    ctx.fillStyle = "#18181b";
+    const rays = 6;
+    for (let i = 0; i < rays; i++) {
+      const ang = (i * Math.PI * 2) / rays - Math.PI / 2;
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(ang);
       ctx.beginPath();
-      ctx.moveTo(x + dx * bLen, y);
-      ctx.lineTo(x, y);
-      ctx.lineTo(x, y + dy * bLen);
-      ctx.stroke();
-    }
-
-    // Minimalist hairline emerald spawn ring
-    ctx.strokeStyle = "#10b981";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 74, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Inner subtle ring
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 62, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Original cleaved-hexagon emblem
-    const drawHex = (r: number) => {
-      ctx.beginPath();
-      for (let i = 0; i < 6; i++) {
-        const a = (Math.PI / 3) * i - Math.PI / 2;
-        const px = cx + Math.cos(a) * r;
-        const py = cy + Math.sin(a) * r;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
+      ctx.moveTo(0, -104);   // outer sharp tip
+      ctx.lineTo(14, -56);   // right shoulder
+      ctx.lineTo(0, -44);    // inner notch (sits flush outside ring)
+      ctx.lineTo(-14, -56);  // left shoulder
       ctx.closePath();
-    };
+      ctx.fill();
+      ctx.restore();
+    }
 
-    ctx.fillStyle = "#fafafa";
-    drawHex(44);
-    ctx.fill();
+    // Center bold hollow ring (slightly open/clean feel)
+    ctx.strokeStyle = "#18181b";
+    ctx.lineWidth = 14;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 38, 0, Math.PI * 2);
+    ctx.stroke();
 
-    // Inner dark hex facet
-    ctx.fillStyle = "#141416";
-    drawHex(24);
-    ctx.fill();
-
-    // Crisp diagonal cleave slice through the center
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(Math.PI / 6);
-    ctx.fillStyle = "#141416";
-    ctx.fillRect(-56, -5.5, 112, 11);
-    ctx.restore();
+    // Subtle small inner accent dots at cardinal points for crispness
+    ctx.fillStyle = "#18181b";
+    for (let i = 0; i < rays; i++) {
+      const ang = (i * Math.PI * 2) / rays - Math.PI / 2 + Math.PI / rays;
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(ang) * 58, cy + Math.sin(ang) * 58, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   const tex = new THREE.CanvasTexture(c);

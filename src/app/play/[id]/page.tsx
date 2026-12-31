@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { GameCanvas } from "@/components/play/GameCanvas";
+import { GameChat } from "@/components/play/GameChat";
 import { DEFAULT_BASEPLATE_SCENE } from "@/lib/default-scene";
 import type { SceneData } from "@/types/scene";
 import type { AvatarSkin } from "@/engine/playerRig";
@@ -72,6 +73,9 @@ function PlayViewport() {
           Leave
         </Link>
       </div>
+
+      {/* In-game Text Chat */}
+      <GameChat gameId={id} />
 
       {/* Minimal Escape Menu */}
       {menuOpen && (
