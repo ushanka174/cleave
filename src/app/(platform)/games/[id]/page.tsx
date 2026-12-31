@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 
 interface GameDetail {
   id: string;
@@ -16,6 +16,7 @@ interface GameDetail {
 }
 
 function GameDetailContent() {
+  const router = useRouter();
   const { id } = useParams<{ id: string }>();
   const sp = useSearchParams();
   const joinFriend = sp.get("joinFriend");
@@ -33,10 +34,8 @@ function GameDetailContent() {
   }, [id]);
 
   const handlePlay = () => {
-    setStatusMsg(
-      joinFriend
-        ? `Ready to connect to friend ${joinFriend}'s session via /ws/presence (session:join).`
-        : "Launching game session... Wire this button to your game runtime client URL."
+    router.push(
+      `/play/${encodeURIComponent(id)}${joinFriend ? `?joinFriend=${encodeURIComponent(joinFriend)}` : ""}`
     );
   };
 

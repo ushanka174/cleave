@@ -47,6 +47,9 @@ export function Navbar() {
           <Link href="/discover" className="rounded px-2.5 py-1 text-sm text-zinc-300 transition-colors hover:bg-surface-2 hover:text-white">
             Discover
           </Link>
+          <Link href="/avatar" className="rounded px-2.5 py-1 text-sm text-zinc-300 transition-colors hover:bg-surface-2 hover:text-white">
+            Avatar
+          </Link>
           <Link href="/friends" className="rounded px-2.5 py-1 text-sm text-zinc-300 transition-colors hover:bg-surface-2 hover:text-white">
             Friends
           </Link>
