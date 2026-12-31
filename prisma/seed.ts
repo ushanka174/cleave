@@ -1,4 +1,4 @@
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import { DEFAULT_BASEPLATE_SCENE } from "../src/lib/default-scene";
 
 const prisma = new PrismaClient();
@@ -36,7 +36,7 @@ async function main() {
     data: {
       gameId: game.id,
       label: "publish",
-      sceneData: DEFAULT_BASEPLATE_SCENE,
+      sceneData: DEFAULT_BASEPLATE_SCENE as unknown as Prisma.InputJsonValue,
     },
   });
 

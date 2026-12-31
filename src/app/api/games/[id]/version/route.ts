@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getAuthUser } from "@/lib/auth";
 import { sceneDataSchema, validateSceneSize } from "@/lib/scene-schema";
@@ -36,7 +37,7 @@ export async function PUT(
   const version = await prisma.gameVersion.create({
     data: {
       gameId: game.id,
-      sceneData: parsed.data.sceneData,
+      sceneData: parsed.data.sceneData as unknown as Prisma.InputJsonValue,
       label: parsed.data.label ?? "manual",
     },
     select: { id: true, gameId: true, label: true, createdAt: true },

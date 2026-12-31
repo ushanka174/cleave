@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 
 interface GameDetail {
@@ -15,7 +15,7 @@ interface GameDetail {
   owner: { id: string; username: string };
 }
 
-export default function GameDetailPage() {
+function GameDetailContent() {
   const { id } = useParams<{ id: string }>();
   const sp = useSearchParams();
   const joinFriend = sp.get("joinFriend");
@@ -122,5 +122,14 @@ export default function GameDetailPage() {
         </div>
       </section>
     </div>
+  );
+}
+
+
+export default function GameDetailPage() {
+  return (
+    <Suspense fallback={<div className="text-sm text-zinc-400">Loading experience...</div>}>
+      <GameDetailContent />
+    </Suspense>
   );
 }

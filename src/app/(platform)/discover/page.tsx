@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { GameCard, type GameCardData } from "@/components/platform/GameCard";
 
-export default function DiscoverPage() {
+function DiscoverContent() {
   const sp = useSearchParams();
   const query = (sp.get("q") ?? "").toLowerCase();
   const [games, setGames] = useState<GameCardData[]>([]);
@@ -71,5 +71,14 @@ export default function DiscoverPage() {
         )}
       </section>
     </div>
+  );
+}
+
+
+export default function DiscoverPage() {
+  return (
+    <Suspense fallback={<div className="text-sm text-zinc-400">Loading...</div>}>
+      <DiscoverContent />
+    </Suspense>
   );
 }
