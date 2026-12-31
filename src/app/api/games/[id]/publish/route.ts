@@ -5,13 +5,14 @@ import { getAuthUser } from "@/lib/auth";
 // POST /api/games/:id/publish — flip isPublished, promote latest version to live
 export async function POST(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await context.params;
   const me = await getAuthUser(req);
   if (!me) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const game = await prisma.game.findUnique({
-    where: { id: params.id },
+    where: { id: id },
     include: { versions: { orderBy: { createdAt: "desc" }, take: 1 } },
   });
 

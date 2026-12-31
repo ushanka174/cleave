@@ -5,12 +5,13 @@ import { makePairKey } from "@/lib/friends";
 
 export async function DELETE(
   req: NextRequest,
-  { params }: { params: { userId: string } }
+  context: { params: Promise<{ userId: string }> }
 ) {
+  const { userId } = await context.params;
   const me = await getAuthUser(req);
   if (!me) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const pairKey = makePairKey(me.id, params.userId);
+  const pairKey = makePairKey(me.id, userId);
   const existing = await prisma.friendship.findUnique({ where: { pairKey } });
 
   if (!existing || existing.status !== "ACCEPTED") {

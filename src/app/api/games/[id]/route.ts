@@ -5,11 +5,12 @@ import { getAuthUser } from "@/lib/auth";
 // GET /api/games/:id — load game + latest version sceneData
 export async function GET(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await context.params;
   const me = await getAuthUser(req);
   const game = await prisma.game.findUnique({
-    where: { id: params.id },
+    where: { id: id },
     include: {
       owner: { select: { id: true, username: true, avatarUrl: true } },
       currentVersion: true,

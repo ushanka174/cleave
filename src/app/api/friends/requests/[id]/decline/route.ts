@@ -4,12 +4,13 @@ import { getAuthUser } from "@/lib/auth";
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await context.params;
   const me = await getAuthUser(req);
   if (!me) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const friendship = await prisma.friendship.findUnique({ where: { id: params.id } });
+  const friendship = await prisma.friendship.findUnique({ where: { id: id } });
   if (!friendship || friendship.status !== "PENDING") {
     return NextResponse.json({ error: "Pending request not found" }, { status: 404 });
   }

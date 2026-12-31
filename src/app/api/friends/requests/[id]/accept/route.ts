@@ -5,13 +5,14 @@ import { emitRealtimeEvent } from "@/lib/friends";
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await context.params;
   const me = await getAuthUser(req);
   if (!me) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const friendship = await prisma.friendship.findUnique({
-    where: { id: params.id },
+    where: { id: id },
     include: {
       requester: { select: { id: true, username: true, avatarUrl: true, status: true } },
     },

@@ -13,12 +13,13 @@ const bodySchema = z.object({
 // PUT /api/games/:id/version — save new version (autosave + manual save)
 export async function PUT(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await context.params;
   const me = await getAuthUser(req);
   if (!me) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const game = await prisma.game.findUnique({ where: { id: params.id } });
+  const game = await prisma.game.findUnique({ where: { id: id } });
   if (!game) return NextResponse.json({ error: "Game not found" }, { status: 404 });
   if (game.ownerId !== me.id) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
