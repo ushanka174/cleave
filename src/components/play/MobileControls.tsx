@@ -12,7 +12,8 @@ const RADIUS = 44;
 
 export function MobileControls({ onMove, onJump, onSprint }: MobileControlsProps) {
   const baseRef = useRef<HTMLDivElement | null>(null);
-  const pointerIdRef = useRef<number | null>(null);
+  const stickPointerIdRef = useRef<number | null>(null);
+  const jumpPointersRef = useRef<Set<number>>(new Set());
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const [sprintOn, setSprintOn] = useState(false);
 
@@ -33,47 +34,70 @@ export function MobileControls({ onMove, onJump, onSprint }: MobileControlsProps
   };
 
   const resetStick = () => {
-    pointerIdRef.current = null;
+    stickPointerIdRef.current = null;
     setKnob({ x: 0, y: 0 });
     onMove(0, 0);
   };
 
+  const releaseJumpPointer = (pointerId: number) => {
+    if (jumpPointersRef.current.delete(pointerId)) {
+      onJump(jumpPointersRef.current.size > 0);
+    }
+  };
+
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end justify-between p-5 lg:hidden">
-      {/* Virtual Joystick */}
+      {/* Virtual Joystick (isolated pointer capture for simultaneous multi-touch) */}
       <div
         ref={baseRef}
         onPointerDown={(e) => {
-          pointerIdRef.current = e.pointerId;
-          e.currentTarget.setPointerCapture(e.pointerId);
+          e.stopPropagation();
+          if (stickPointerIdRef.current !== null) return;
+          stickPointerIdRef.current = e.pointerId;
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {}
           updateStick(e.clientX, e.clientY);
         }}
         onPointerMove={(e) => {
-          if (pointerIdRef.current !== e.pointerId) return;
+          if (stickPointerIdRef.current !== e.pointerId) return;
+          e.stopPropagation();
           updateStick(e.clientX, e.clientY);
         }}
         onPointerUp={(e) => {
-          if (pointerIdRef.current === e.pointerId) resetStick();
+          if (stickPointerIdRef.current !== e.pointerId) return;
+          e.stopPropagation();
+          resetStick();
         }}
-        onPointerCancel={resetStick}
-        className="pointer-events-auto relative flex h-28 w-28 touch-none items-center justify-center rounded-full border border-white/25 bg-black/30 backdrop-blur-sm"
+        onPointerCancel={(e) => {
+          if (stickPointerIdRef.current === e.pointerId) {
+            e.stopPropagation();
+            resetStick();
+          }
+        }}
+        onTouchStart={(e) => e.stopPropagation()}
+        onTouchMove={(e) => e.stopPropagation()}
+        onTouchEnd={(e) => e.stopPropagation()}
+        className="pointer-events-auto relative flex h-28 w-28 touch-none select-none items-center justify-center rounded-full border border-white/25 bg-black/30 backdrop-blur-sm"
       >
         <div
-          className="h-11 w-11 rounded-full bg-white/75"
+          className="pointer-events-none h-11 w-11 rounded-full bg-white/75"
           style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }}
         />
       </div>
 
-      {/* Sprint + Jump */}
+      {/* Sprint + Jump (multi-pointer safe, zero click delay) */}
       <div className="pointer-events-auto flex items-center gap-3">
         <button
           type="button"
-          onClick={() => {
+          onPointerDown={(e) => {
+            e.stopPropagation();
             const next = !sprintOn;
             setSprintOn(next);
             onSprint(next);
           }}
-          className={`flex h-12 items-center justify-center rounded-full border px-4 text-xs font-semibold backdrop-blur-sm ${
+          onTouchStart={(e) => e.stopPropagation()}
+          className={`flex h-12 touch-none select-none items-center justify-center rounded-full border px-4 text-xs font-semibold backdrop-blur-sm ${
             sprintOn
               ? "border-accent bg-accent/80 text-white"
               : "border-white/25 bg-black/35 text-zinc-200"
@@ -84,10 +108,25 @@ export function MobileControls({ onMove, onJump, onSprint }: MobileControlsProps
 
         <button
           type="button"
-          onPointerDown={() => onJump(true)}
-          onPointerUp={() => onJump(false)}
-          onPointerCancel={() => onJump(false)}
-          onPointerLeave={() => onJump(false)}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            jumpPointersRef.current.add(e.pointerId);
+            try {
+              e.currentTarget.setPointerCapture(e.pointerId);
+            } catch {}
+            onJump(true);
+          }}
+          onPointerUp={(e) => {
+            e.stopPropagation();
+            releaseJumpPointer(e.pointerId);
+          }}
+          onPointerCancel={(e) => {
+            e.stopPropagation();
+            releaseJumpPointer(e.pointerId);
+          }}
+          onLostPointerCapture={(e) => releaseJumpPointer(e.pointerId)}
+          onTouchStart={(e) => e.stopPropagation()}
+          onTouchEnd={(e) => e.stopPropagation()}
           className="flex h-16 w-16 touch-none select-none items-center justify-center rounded-full border border-white/30 bg-black/40 text-xs font-bold text-white backdrop-blur-sm active:bg-white/30"
         >
           Jump
