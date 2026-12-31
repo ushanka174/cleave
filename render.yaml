@@ -1,0 +1,48 @@
+services:
+  - type: web
+    name: cleave-web
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run db:generate && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: WS_INTERNAL_URL
+        sync: false
+      - key: WS_INTERNAL_SECRET
+        sync: false
+      - key: NEXT_PUBLIC_WS_URL
+        sync: false
+
+  - type: web
+    name: cleave-ws
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run db:generate
+    startCommand: npm run ws:start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: WS_INTERNAL_SECRET
+        generateValue: true
+      - key: GAME_WS_BASE_URL
+        sync: false

@@ -1,0 +1,56 @@
+import { PrismaClient } from "@prisma/client";
+import { DEFAULT_BASEPLATE_SCENE } from "../src/lib/default-scene";
+
+const prisma = new PrismaClient();
+
+async function main() {
+  const demo = await prisma.user.upsert({
+    where: { usernameKey: "builder" },
+    update: {},
+    create: {
+      username: "Builder",
+      usernameKey: "builder",
+      status: "OFFLINE",
+    },
+  });
+
+  const existing = await prisma.game.findFirst({
+    where: { ownerId: demo.id, title: "Baseplate" },
+  });
+
+  if (existing) {
+    console.log("Demo user and Baseplate already exist:", existing.id);
+    return;
+  }
+
+  const game = await prisma.game.create({
+    data: {
+      ownerId: demo.id,
+      title: "Baseplate",
+      description: "Simple gray grid baseplate with a spawn location.",
+      isPublished: true,
+    },
+  });
+
+  const version = await prisma.gameVersion.create({
+    data: {
+      gameId: game.id,
+      label: "publish",
+      sceneData: DEFAULT_BASEPLATE_SCENE,
+    },
+  });
+
+  await prisma.game.update({
+    where: { id: game.id },
+    data: { currentVersionId: version.id },
+  });
+
+  console.log("Seeded demo user:", demo.username, "and Baseplate game:", game.id);
+}
+
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exit(1);
+  })
+  .finally(() => prisma.$disconnect());

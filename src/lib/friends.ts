@@ -1,0 +1,48 @@
+import { prisma } from "@/lib/prisma";
+
+export const FRIEND_REQUEST_DAILY_LIMIT = 20;
+
+export function makePairKey(userA: string, userB: string): string {
+  return [userA, userB].sort().join(":");
+}
+
+export async function getAcceptedFriendIds(userId: string): Promise<string[]> {
+  const rows = await prisma.friendship.findMany({
+    where: {
+      status: "ACCEPTED",
+      OR: [{ requesterId: userId }, { addresseeId: userId }],
+    },
+    select: { requesterId: true, addresseeId: true },
+  });
+  return rows.map((r) => (r.requesterId === userId ? r.addresseeId : r.requesterId));
+}
+
+export async function countRequestsLast24h(userId: string): Promise<number> {
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  return prisma.friendship.count({
+    where: {
+      requesterId: userId,
+      createdAt: { gte: since },
+      status: { in: ["PENDING", "ACCEPTED"] },
+    },
+  });
+}
+
+export async function emitRealtimeEvent(
+  targetUserIds: string[],
+  event: string,
+  payload: Record<string, unknown>
+): Promise<void> {
+  const url = process.env.WS_INTERNAL_URL;
+  const secret = process.env.WS_INTERNAL_SECRET;
+  if (!url || !secret || targetUserIds.length === 0) return;
+
+  await fetch(`${url}/internal/emit`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-internal-secret": secret,
+    },
+    body: JSON.stringify({ targetUserIds, event, payload }),
+  }).catch(() => {});
+}
