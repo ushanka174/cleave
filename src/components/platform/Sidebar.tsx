@@ -5,8 +5,8 @@ import { usePathname } from "next/navigation";
 
 const NAV_ITEMS = [
   { href: "/discover", label: "Discover" },
-  { href: "/avatar", label: "Avatar" },
   { href: "/friends", label: "Friends" },
+  { href: "/avatar", label: "Avatar" },
   { href: "/studio/new", label: "Studio" },
 ];
 
@@ -14,7 +14,7 @@ export function Sidebar() {
   const pathname = usePathname();
 
   return (
-    <aside className="hidden w-48 shrink-0 border-r border-surface-line bg-surface-1 p-2 lg:block">
+    <aside className="hidden w-44 shrink-0 border-r border-surface-line bg-surface-0 p-2.5 lg:block">
       <nav className="space-y-0.5">
         {NAV_ITEMS.map((item) => {
           const active = pathname.startsWith(item.href);
@@ -22,10 +22,10 @@ export function Sidebar() {
             <Link
               key={item.href}
               href={item.href}
-              className={`block rounded px-3 py-2 text-sm font-medium transition-colors ${
+              className={`block rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                 active
                   ? "bg-surface-2 text-white"
-                  : "text-zinc-400 hover:bg-surface-2/60 hover:text-zinc-100"
+                  : "text-zinc-400 hover:bg-surface-1 hover:text-zinc-100"
               }`}
             >
               {item.label}

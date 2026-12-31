@@ -60,9 +60,10 @@ function PlayViewport() {
         <button
           onClick={() => setMenuOpen((v) => !v)}
           aria-label="Menu"
-          className="flex h-8 w-8 items-center justify-center rounded-md border border-white/15 bg-surface-0/75 text-xs font-black text-white backdrop-blur-sm transition-colors hover:bg-surface-2"
+          className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-md border border-white/15 bg-surface-0/85 backdrop-blur-sm transition-colors hover:border-zinc-500"
         >
-          C
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/assets/cleave-logo.png" alt="Cleave" className="h-6 w-6" />
         </button>
         <Link
           href={`/games/${id}`}
@@ -89,7 +90,7 @@ function PlayViewport() {
             <div className="mt-4 space-y-2">
               <button
                 onClick={() => setMenuOpen(false)}
-                className="h-9 w-full rounded bg-accent text-sm font-semibold text-white hover:bg-accent-hover"
+                className="h-9 w-full rounded bg-zinc-100 text-sm font-semibold text-zinc-950 hover:bg-white"
               >
                 Resume
               </button>

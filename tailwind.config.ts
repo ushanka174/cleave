@@ -11,14 +11,14 @@ const config: Config = {
       },
       colors: {
         surface: {
-          0: "#0f1012",
-          1: "#16171a",
-          2: "#1e2024",
-          line: "#2a2d33",
+          0: "#0a0a0a",
+          1: "#111111",
+          2: "#18181b",
+          line: "#242427",
         },
         accent: {
-          DEFAULT: "#00a25e",
-          hover: "#008f53",
+          DEFAULT: "#10b981",
+          hover: "#059669",
         },
       },
     },

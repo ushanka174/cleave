@@ -34,43 +34,43 @@ export function FriendsSidebar() {
   }, []);
 
   return (
-    <aside className="hidden w-64 shrink-0 border-l border-[#2e323b] bg-[#1a1c21] p-3 xl:flex xl:flex-col">
+    <aside className="hidden w-60 shrink-0 border-l border-surface-line bg-surface-0 p-3 xl:flex xl:flex-col">
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+        <h2 className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
           Friends ({friends.filter((f) => f.status !== "OFFLINE").length})
         </h2>
-        <Link href="/friends" className="text-xs text-sky-400 hover:underline">
-          See all
+        <Link href="/friends" className="text-[11px] font-medium text-zinc-400 hover:text-white">
+          Manage
         </Link>
       </div>
 
       {loading ? (
-        <div className="space-y-2 text-xs text-zinc-500">Loading friends...</div>
+        <div className="text-xs text-zinc-500">Loading...</div>
       ) : friends.length === 0 ? (
-        <div className="rounded-lg bg-[#121316] p-3 text-xs text-zinc-400">
-          No friends online yet.{" "}
-          <Link href="/friends" className="text-sky-400 hover:underline">
+        <div className="rounded-md border border-dashed border-surface-line bg-surface-1 p-3 text-xs text-zinc-400">
+          No friends yet.{" "}
+          <Link href="/friends" className="text-zinc-200 underline underline-offset-2 hover:text-white">
             Add friends
           </Link>
         </div>
       ) : (
-        <ul className="space-y-2 overflow-y-auto">
+        <ul className="space-y-1.5 overflow-y-auto">
           {friends.map((f) => (
             <li
               key={f.id}
-              className="flex items-center gap-2.5 rounded-lg p-1.5 hover:bg-[#23262d]"
+              className="flex items-center gap-2.5 rounded-md p-1.5 transition-colors hover:bg-surface-1"
             >
-              <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-700 text-xs font-bold text-white">
+              <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-surface-line bg-surface-2 font-mono text-[11px] font-semibold text-zinc-200">
                 {f.username.slice(0, 2).toUpperCase()}
                 <span className="absolute -bottom-0.5 -right-0.5">
                   <StatusDot status={f.status} />
                 </span>
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-zinc-100">{f.username}</p>
-                <p className="truncate text-xs text-zinc-400">
+                <p className="truncate text-xs font-medium text-zinc-100">{f.username}</p>
+                <p className="truncate text-[11px] text-zinc-500">
                   {f.status === "IN_GAME" && f.currentGame
-                    ? `Playing ${f.currentGame.title}`
+                    ? f.currentGame.title
                     : f.status === "ONLINE"
                       ? "Online"
                       : "Offline"}
@@ -78,8 +78,8 @@ export function FriendsSidebar() {
               </div>
               {f.status === "IN_GAME" && f.currentGame && (
                 <Link
-                  href={`/games/${f.currentGame.id}?joinFriend=${encodeURIComponent(f.id)}`}
-                  className="rounded-md bg-[#00b06f] px-2 py-1 text-[11px] font-semibold text-white hover:bg-[#009960]"
+                  href={`/play/${encodeURIComponent(f.currentGame.id)}?joinFriend=${encodeURIComponent(f.id)}`}
+                  className="rounded-md bg-zinc-100 px-2 py-1 text-[11px] font-semibold text-zinc-950 hover:bg-white"
                 >
                   Join
                 </Link>

@@ -117,7 +117,7 @@ export default function AvatarPage() {
         <button
           onClick={handleSave}
           disabled={saving}
-          className="rounded bg-accent px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
+          className="rounded bg-zinc-100 px-3.5 py-2 text-xs font-semibold text-zinc-950 transition-colors hover:bg-white disabled:opacity-50"
         >
           {saving ? "Saving..." : "Save changes"}
         </button>
@@ -168,12 +168,12 @@ export default function AvatarPage() {
             <div className="mt-1 flex gap-1">
               <div
                 onClick={() => setActivePart("leftLeg")}
-                className="h-24 w-9.5 cursor-pointer rounded border border-black/30"
+                className="h-24 cursor-pointer rounded border border-black/30"
                 style={{ width: 38, backgroundColor: skin.leftLeg }}
               />
               <div
                 onClick={() => setActivePart("rightLeg")}
-                className="h-24 w-9.5 cursor-pointer rounded border border-black/30"
+                className="h-24 cursor-pointer rounded border border-black/30"
                 style={{ width: 38, backgroundColor: skin.rightLeg }}
               />
             </div>
@@ -238,7 +238,7 @@ export default function AvatarPage() {
                   onClick={() => setSkin((s) => ({ ...s, hat: h.id }))}
                   className={`rounded border px-2 py-2 text-xs font-medium ${
                     skin.hat === h.id
-                      ? "border-accent bg-accent/15 text-white"
+                      ? "border-zinc-200 bg-surface-2 text-white"
                       : "border-surface-line bg-surface-1 text-zinc-300 hover:bg-surface-2"
                   }`}
                 >
@@ -257,7 +257,7 @@ export default function AvatarPage() {
                   onClick={() => setSkin((s) => ({ ...s, face: f.id }))}
                   className={`rounded border px-2 py-2 text-xs font-medium ${
                     skin.face === f.id
-                      ? "border-accent bg-accent/15 text-white"
+                      ? "border-zinc-200 bg-surface-2 text-white"
                       : "border-surface-line bg-surface-1 text-zinc-300 hover:bg-surface-2"
                   }`}
                 >
@@ -276,7 +276,7 @@ export default function AvatarPage() {
                   onClick={() => setSkin((s) => ({ ...s, back: b.id }))}
                   className={`rounded border px-2 py-2 text-xs font-medium ${
                     skin.back === b.id
-                      ? "border-accent bg-accent/15 text-white"
+                      ? "border-zinc-200 bg-surface-2 text-white"
                       : "border-surface-line bg-surface-1 text-zinc-300 hover:bg-surface-2"
                   }`}
                 >

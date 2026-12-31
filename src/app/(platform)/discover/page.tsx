@@ -40,7 +40,7 @@ function DiscoverContent() {
         </div>
         <Link
           href="/studio/new"
-          className="rounded bg-accent px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-accent-hover"
+          className="rounded bg-zinc-100 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 transition-colors hover:bg-white"
         >
           New world
         </Link>

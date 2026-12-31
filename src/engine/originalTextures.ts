@@ -186,70 +186,91 @@ export function makeSpawnTexture(): THREE.CanvasTexture {
     const cx = size / 2;
     const cy = size / 2;
 
-    ctx.fillStyle = "#d6d2cc";
+    // Matte architectural dark slate base
+    ctx.fillStyle = "#141416";
     ctx.fillRect(0, 0, size, size);
 
-    ctx.strokeStyle = "#6b7280";
-    ctx.lineWidth = 10;
-    ctx.strokeRect(5, 5, size - 10, size - 10);
-    ctx.strokeStyle = "#d9a441";
-    ctx.lineWidth = 3;
-    ctx.strokeRect(14, 14, size - 28, size - 28);
-
-    ctx.strokeStyle = "#334155";
-    ctx.lineWidth = 7;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 82, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.strokeStyle = "#64748b";
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 66, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.fillStyle = "#1e293b";
-    for (let i = 0; i < 4; i++) {
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate((i * Math.PI) / 2);
+    // Subtle precision micro-grid
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.05)";
+    ctx.lineWidth = 1;
+    for (let g = 32; g < size; g += 32) {
       ctx.beginPath();
-      ctx.moveTo(0, -96);
-      ctx.lineTo(16, -24);
-      ctx.lineTo(0, -14);
-      ctx.lineTo(-16, -24);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
+      ctx.moveTo(g, 0);
+      ctx.lineTo(g, size);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, g);
+      ctx.lineTo(size, g);
+      ctx.stroke();
     }
 
-    ([-Math.PI / 4, Math.PI / 4] as const).forEach((ang) => {
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(ang);
-      ctx.fillStyle = "#334155";
-      ctx.beginPath();
-      ctx.moveTo(0, -54);
-      ctx.lineTo(7, -38);
-      ctx.lineTo(5, 22);
-      ctx.lineTo(-5, 22);
-      ctx.lineTo(-7, -38);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = "#d9a441";
-      ctx.fillRect(-16, 18, 32, 6);
-      ctx.fillStyle = "#1e293b";
-      ctx.fillRect(-4, 24, 8, 18);
-      ctx.beginPath();
-      ctx.arc(0, 44, 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    });
+    // Outer hairline border
+    ctx.strokeStyle = "#2e2e33";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(10, 10, size - 20, size - 20);
 
-    ctx.fillStyle = "#d9a441";
+    // Crisp corner brackets
+    const bLen = 26;
+    const bPad = 18;
+    ctx.strokeStyle = "#e4e4e7";
+    ctx.lineWidth = 4;
+    const corners: Array<[number, number, number, number]> = [
+      [bPad, bPad, 1, 1],
+      [size - bPad, bPad, -1, 1],
+      [bPad, size - bPad, 1, -1],
+      [size - bPad, size - bPad, -1, -1],
+    ];
+    for (const [x, y, dx, dy] of corners) {
+      ctx.beginPath();
+      ctx.moveTo(x + dx * bLen, y);
+      ctx.lineTo(x, y);
+      ctx.lineTo(x, y + dy * bLen);
+      ctx.stroke();
+    }
+
+    // Minimalist hairline emerald spawn ring
+    ctx.strokeStyle = "#10b981";
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(cx, cy, 9, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 74, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Inner subtle ring
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 62, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Original cleaved-hexagon emblem
+    const drawHex = (r: number) => {
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i - Math.PI / 2;
+        const px = cx + Math.cos(a) * r;
+        const py = cy + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+    };
+
+    ctx.fillStyle = "#fafafa";
+    drawHex(44);
     ctx.fill();
+
+    // Inner dark hex facet
+    ctx.fillStyle = "#141416";
+    drawHex(24);
+    ctx.fill();
+
+    // Crisp diagonal cleave slice through the center
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(Math.PI / 6);
+    ctx.fillStyle = "#141416";
+    ctx.fillRect(-56, -5.5, 112, 11);
+    ctx.restore();
   }
 
   const tex = new THREE.CanvasTexture(c);

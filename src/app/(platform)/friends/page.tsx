@@ -92,18 +92,18 @@ export default function FriendsPage() {
           </p>
         </div>
 
-        <form onSubmit={sendRequest} className="flex items-center gap-2">
+        <form onSubmit={sendRequest} className="flex w-full items-center gap-2 sm:w-auto">
           <input
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             placeholder="Username"
             aria-label="Friend username"
-            className="h-9 rounded border border-surface-line bg-surface-1 px-3 text-sm text-zinc-100 placeholder-zinc-500 focus:border-zinc-400"
+            className="h-9 min-w-0 flex-1 rounded-md border border-surface-line bg-surface-1 px-3 text-sm text-zinc-100 placeholder-zinc-500 focus:border-zinc-500 sm:w-52 sm:flex-none"
           />
           <button
             type="submit"
             disabled={!username.trim()}
-            className="h-9 rounded bg-accent px-3.5 text-sm font-semibold text-white transition-colors hover:bg-accent-hover disabled:opacity-40"
+            className="h-9 rounded bg-zinc-100 px-3.5 text-xs font-semibold text-zinc-950 transition-colors hover:bg-white disabled:opacity-40"
           >
             Add
           </button>
@@ -128,7 +128,7 @@ export default function FriendsPage() {
                 <div className="flex gap-2">
                   <button
                     onClick={() => respond(r.id, "accept")}
-                    className="rounded bg-accent px-3 py-1 text-xs font-semibold text-white hover:bg-accent-hover"
+                    className="rounded bg-zinc-100 px-3 py-1 text-xs font-semibold text-zinc-950 hover:bg-white"
                   >
                     Accept
                   </button>
@@ -182,7 +182,7 @@ export default function FriendsPage() {
                   {f.status === "IN_GAME" && f.currentGame && (
                     <Link
                       href={`/play/${encodeURIComponent(f.currentGame.id)}?joinFriend=${encodeURIComponent(f.id)}`}
-                      className="flex-1 rounded bg-accent py-1.5 text-center text-xs font-semibold text-white hover:bg-accent-hover"
+                      className="flex-1 rounded bg-zinc-100 py-1.5 text-center text-xs font-semibold text-zinc-950 hover:bg-white"
                     >
                       Join
                     </Link>

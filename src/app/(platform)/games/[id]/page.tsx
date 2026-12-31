@@ -85,7 +85,7 @@ function GameDetailContent() {
           <div className="space-y-2">
             <button
               onClick={handlePlay}
-              className="h-11 w-full rounded bg-accent text-sm font-bold text-white transition-colors hover:bg-accent-hover"
+              className="h-11 w-full rounded bg-zinc-100 text-sm font-semibold text-zinc-950 transition-colors hover:bg-white"
             >
               {joinFriend ? "Join Friend" : "Play"}
             </button>

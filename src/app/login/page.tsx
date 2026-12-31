@@ -41,9 +41,12 @@ export default function LoginPage() {
     <main className="flex min-h-screen items-center justify-center bg-surface-0 px-4">
       <div className="w-full max-w-sm border border-surface-line bg-surface-1 p-6 rounded-lg">
         <Link href="/discover" className="mb-6 inline-flex items-center gap-2 font-display text-lg font-bold text-white">
-          <span className="inline-flex h-6 w-6 items-center justify-center rounded bg-zinc-100 text-xs font-black text-surface-0">
-            C
-          </span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/assets/cleave-logo.png"
+            alt="Cleave"
+            className="h-7 w-7 rounded-md border border-white/10"
+          />
           Cleave
         </Link>
 
@@ -95,7 +98,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="h-9 w-full rounded bg-accent text-sm font-semibold text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
+            className="h-9 w-full rounded bg-zinc-100 text-sm font-semibold text-zinc-950 transition-colors hover:bg-white disabled:opacity-50"
           >
             {loading ? "Please wait..." : mode === "login" ? "Log in" : "Sign up"}
           </button>
