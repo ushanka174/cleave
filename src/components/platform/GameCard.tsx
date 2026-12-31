@@ -11,31 +11,33 @@ export interface GameCardData {
 }
 
 export function GameCard({ game }: { game: GameCardData }) {
+  const liveCount = game._count?.sessions ?? 0;
+
   return (
     <Link
       href={`/games/${game.id}`}
-      className="group flex flex-col overflow-hidden rounded-xl bg-[#1a1c21] transition hover:-translate-y-0.5 hover:bg-[#23262d]"
+      className="group block overflow-hidden rounded-lg border border-surface-line bg-surface-1 transition-colors hover:border-zinc-500"
     >
-      <div className="relative aspect-square w-full overflow-hidden bg-gradient-to-br from-zinc-800 via-zinc-900 to-black">
+      <div className="aspect-square w-full overflow-hidden bg-surface-2">
         {game.thumbnailUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={game.thumbnailUrl}
             alt={game.title}
-            className="h-full w-full object-cover transition group-hover:scale-105"
+            className="h-full w-full object-cover"
           />
         ) : (
-          <div className="flex h-full w-full items-center justify-center text-3xl font-black text-zinc-700">
+          <div className="flex h-full w-full items-center justify-center font-display text-2xl font-bold text-zinc-500">
             {game.title.slice(0, 1).toUpperCase()}
           </div>
         )}
       </div>
 
-      <div className="space-y-0.5 p-2.5">
+      <div className="p-2.5">
         <h3 className="truncate text-sm font-semibold text-zinc-100">{game.title}</h3>
-        <div className="flex items-center justify-between text-xs text-zinc-400">
-          <span className="truncate">By {game.owner.username}</span>
-          <span>{game._count?.sessions ?? 0} live</span>
+        <div className="mt-0.5 flex items-center justify-between text-xs text-zinc-400">
+          <span className="truncate">{game.owner.username}</span>
+          {liveCount > 0 && <span className="font-mono text-zinc-300">{liveCount} live</span>}
         </div>
       </div>
     </Link>

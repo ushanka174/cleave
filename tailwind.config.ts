@@ -4,14 +4,21 @@ const config: Config = {
   content: ["./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
+      fontFamily: {
+        sans: ["var(--font-dm-sans)", "system-ui", "sans-serif"],
+        display: ["var(--font-space-grotesk)", "system-ui", "sans-serif"],
+        mono: ["var(--font-jetbrains-mono)", "ui-monospace", "monospace"],
+      },
       colors: {
-        cleave: {
-          bg: "#121316",
-          surface: "#1a1c21",
-          elevated: "#23262d",
-          border: "#2e323b",
-          play: "#00b06f",
-          "play-hover": "#009960",
+        surface: {
+          0: "#0f1012",
+          1: "#16171a",
+          2: "#1e2024",
+          line: "#2a2d33",
+        },
+        accent: {
+          DEFAULT: "#00a25e",
+          hover: "#008f53",
         },
       },
     },
