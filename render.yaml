@@ -3,7 +3,7 @@ services:
     name: cleave-web
     runtime: node
     plan: free
-    buildCommand: npm install && npm run db:generate && npm run build
+    buildCommand: npm install --include=dev && npm run db:generate && npm run build
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
@@ -28,7 +28,7 @@ services:
     name: cleave-ws
     runtime: node
     plan: free
-    buildCommand: npm install && npm run db:generate
+    buildCommand: npm install --include=dev && npm run db:generate
     startCommand: npm run ws:start
     healthCheckPath: /health
     envVars:
