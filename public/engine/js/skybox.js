@@ -63,55 +63,55 @@
           let r, g, b;
           if (dy >= 0) {
             const h = Math.pow(clamp01(dy), 0.55);
-            if (h < 0.32) {
-              const t = h / 0.32;
-              r = lerp(255, 224, t);
-              g = lerp(176, 86, t);
-              b = lerp(74, 34, t);
+            if (h < 0.35) {
+              const t = h / 0.35;
+              r = lerp(216, 108, t);
+              g = lerp(238, 184, t);
+              b = lerp(255, 255, t);
             } else {
-              const t = (h - 0.32) / 0.68;
-              r = lerp(224, 52, t);
-              g = lerp(86, 18, t);
-              b = lerp(34, 24, t);
+              const t = (h - 0.35) / 0.65;
+              r = lerp(108, 30, t);
+              g = lerp(184, 111, t);
+              b = lerp(255, 217, t);
             }
           } else {
             const t = clamp01(-dy * 1.45);
-            r = lerp(255, 118, t);
-            g = lerp(176, 48, t);
-            b = lerp(74, 28, t);
+            r = lerp(216, 162, t);
+            g = lerp(238, 198, t);
+            b = lerp(255, 232, t);
           }
 
           const horizon = Math.exp(-Math.abs(dy) * 7.5);
-          r += horizon * 32;
-          g += horizon * 24;
-          b += horizon * 6;
+          r += horizon * 18;
+          g += horizon * 16;
+          b += horizon * 12;
 
-          if (dy > 0.03) {
-            const invY = 1.0 / (dy + 0.16);
-            const cx = dx * invY * 0.95;
-            const cz = dz * invY * 0.95;
-            const cl = fbm(cx * 1.6 + 4.2, cz * 1.6 - 1.7);
-            const clMask = clamp01((cl - 0.48) * 3.4) * clamp01((dy - 0.03) * 7.0);
-            const sunAlign = Math.max(0, dx * sunDir.x + dy * sunDir.y + dz * sunDir.z);
-            const cr = lerp(164, 255, Math.pow(sunAlign, 1.5));
-            const cg = lerp(74, 214, Math.pow(sunAlign, 1.8));
-            const cb = lerp(66, 148, Math.pow(sunAlign, 2.0));
-            r = lerp(r, cr, clMask * 0.72);
-            g = lerp(g, cg, clMask * 0.72);
-            b = lerp(b, cb, clMask * 0.72);
+          if (dy > 0.04) {
+            const invY = 1.0 / (dy + 0.18);
+            const cx = dx * invY * 0.9;
+            const cz = dz * invY * 0.9;
+            const cl = fbm(cx * 1.5 + 4.2, cz * 1.5 - 1.7);
+            const clMask = clamp01((cl - 0.49) * 3.6) * clamp01((dy - 0.04) * 6.5);
+            const shade = clamp01(0.75 + 0.25 * Math.max(0, dx * sunDir.x + dy * sunDir.y + dz * sunDir.z));
+            const cr = 248 * shade + 7;
+            const cg = 251 * shade + 4;
+            const cb = 255;
+            r = lerp(r, cr, clMask * 0.85);
+            g = lerp(g, cg, clMask * 0.85);
+            b = lerp(b, cb, clMask * 0.85);
           }
 
           const sDot = dx * sunDir.x + dy * sunDir.y + dz * sunDir.z;
           if (sDot > 0) {
-            const halo = Math.pow(sDot, 16) * 0.55 + Math.pow(sDot, 128) * 0.75;
+            const halo = Math.pow(sDot, 20) * 0.30 + Math.pow(sDot, 160) * 0.55;
             r += halo * 255;
-            g += halo * 195;
-            b += halo * 110;
-            if (sDot > 0.9965) {
-              const disc = clamp01((sDot - 0.9965) / 0.0018);
+            g += halo * 250;
+            b += halo * 232;
+            if (sDot > 0.9968) {
+              const disc = clamp01((sDot - 0.9968) / 0.0018);
               r = lerp(r, 255, disc);
-              g = lerp(g, 248, disc);
-              b = lerp(b, 218, disc);
+              g = lerp(g, 253, disc);
+              b = lerp(b, 240, disc);
             }
           }
 

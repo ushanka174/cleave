@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
       ownerId: me.id,
       title: parsed.data.title,
       description: parsed.data.description ?? "",
-      thumbnailUrl: parsed.data.thumbnailUrl,
+      thumbnailUrl: parsed.data.thumbnailUrl ?? "/assets/baseplate-thumb.jpg",
       isPublished: false,
       versions: {
         create: {

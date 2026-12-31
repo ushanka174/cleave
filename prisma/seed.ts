@@ -28,6 +28,7 @@ async function main() {
       ownerId: demo.id,
       title: "Baseplate",
       description: "Simple gray grid baseplate with a spawn location.",
+      thumbnailUrl: "/assets/baseplate-thumb.jpg",
       isPublished: true,
     },
   });

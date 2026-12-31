@@ -26,8 +26,8 @@ export function ViewportCanvas() {
           }`}
           style={{
             backgroundColor: plateColor,
-            backgroundImage: `linear-gradient(to right, ${gridColor} 1px, transparent 1px), linear-gradient(to bottom, ${gridColor} 1px, transparent 1px)`,
-            backgroundSize: "32px 32px",
+            backgroundImage: "url('/assets/baseplate.jpg')",
+            backgroundSize: "96px 96px",
             transform: "perspective(800px) rotateX(55deg) rotateZ(45deg)",
           }}
         >

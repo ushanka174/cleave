@@ -89,8 +89,8 @@
 
     function buildArenaMap(mapData) {
       // Warm sunset lighting harmonized with the fiery crimson-gold skybox
-      scene.add(new THREE.HemisphereLight(0xffb88c, 0x5c3622, 0.98));
-      const sun = new THREE.DirectionalLight(0xffdfb0, 1.24);
+      scene.add(new THREE.HemisphereLight(0xdbeafe, 0x6b7280, 1.05));
+      const sun = new THREE.DirectionalLight(0xffffff, 1.15);
       sun.position.copy(SUN_OFFSET);
       sun.castShadow = true;
       const _initCoarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
@@ -194,6 +194,29 @@
         for (let i = 0; i < md.blocks.length; i++) {
           const b = md.blocks[i];
           addBox(b.cx, b.cy, b.cz, b.w, b.h, b.d, b.hex, b.alpha !== undefined ? b.alpha : 1, b);
+        }
+      }
+      // Apply seamless generated grid/stud baseplate texture on top of deck/baseplate blocks
+      if (Array.isArray(md.blocks) && typeof THREE.TextureLoader !== 'undefined') {
+        const _bpLoader = new THREE.TextureLoader();
+        const _bpTex = _bpLoader.load('assets/baseplate.jpg');
+        _bpTex.wrapS = THREE.RepeatWrapping;
+        _bpTex.wrapT = THREE.RepeatWrapping;
+        _bpTex.encoding = THREE.sRGBEncoding;
+        for (let i = 0; i < md.blocks.length; i++) {
+          const b = md.blocks[i];
+          if (!b.isDeck) continue;
+          const _t = _bpTex.clone();
+          _t.needsUpdate = true;
+          _t.repeat.set(Math.max(1, (b.w || 64) / 16), Math.max(1, (b.d || 64) / 16));
+          const _plate = new THREE.Mesh(
+            new THREE.PlaneGeometry(b.w || 256, b.d || 256),
+            new THREE.MeshStandardMaterial({ map: _t, roughness: 0.92, metalness: 0.0 })
+          );
+          _plate.rotation.x = -Math.PI / 2;
+          _plate.position.set(b.cx || 0, (b.cy || 0) + (b.h || 2) / 2 + 0.015, b.cz || 0);
+          _plate.receiveShadow = true;
+          scene.add(_plate);
         }
       }
       if (Array.isArray(md.ladders)) {
@@ -505,8 +528,8 @@
         kg.add(base, body, collar, head, crossV, crossH);
         scene.add(kg);
       };
-      buildChessKing(248, 20.24, -22, 0xe7e5e4, 0xd4a43a);
-      buildChessKing(260, 20.24, -14, 0x262626, 0xf59e0b);
+      // removed old game map fragment
+      // removed old game map fragment
 
       // Easter Egg #3: Crowned Mini-King Statue atop Ashen Watchtower (-201, 42, 0)
       {

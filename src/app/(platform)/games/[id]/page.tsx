@@ -58,14 +58,12 @@ function GameDetailContent() {
     <div className="mx-auto max-w-5xl space-y-6">
       <div className="grid gap-6 rounded-2xl bg-[#1a1c21] p-6 ring-1 ring-[#2e323b] md:grid-cols-[1.4fr_1fr]">
         <div className="aspect-video overflow-hidden rounded-xl bg-gradient-to-br from-zinc-800 via-zinc-900 to-black">
-          {game.thumbnailUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={game.thumbnailUrl} alt={game.title} className="h-full w-full object-cover" />
-          ) : (
-            <div className="flex h-full items-center justify-center text-5xl font-black text-zinc-700">
-              {game.title.slice(0, 1).toUpperCase()}
-            </div>
-          )}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={game.thumbnailUrl || "/assets/baseplate-thumb.jpg"}
+            alt={game.title}
+            className="h-full w-full object-cover"
+          />
         </div>
 
         <div className="flex flex-col justify-between gap-4">

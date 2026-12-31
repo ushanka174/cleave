@@ -1938,7 +1938,7 @@
         lLX = Math.sin(beat) * 0.48;
         rLX = -lLX;
       } else {
-        const equipped = (ent.swordEquipped !== false);
+        const equipped = false; // unarmed locomotion (no sword)
         if (ent.flying) {
           // Heroic hover-to-Superman flight pose
           const flySpd = ent.flySpeed || 56;
