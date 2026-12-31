@@ -2363,7 +2363,7 @@ export function createOriginalRig(skin) {
   };
   const rig = createR6RigInstance(look);
   if (rig.swordPivot) rig.swordPivot.visible = false;
-  if (typeof rig.setLook === "function") rig.setLook(look);
+  if (typeof rig.applyLook === "function") rig.applyLook(look);
   if (typeof rig.setFace === "function") rig.setFace(look.face);
   if (typeof rig.setHat === "function") rig.setHat(look.hat);
   if (typeof rig.setBack === "function") rig.setBack(look.back);
@@ -2385,6 +2385,14 @@ export function createOriginalRig(skin) {
     attacking: false,
     parrying: false,
     dead: false,
+    alive: true,
+    frozen: false,
+    flying: false,
+    climbing: false,
+    emote: null,
+    attackType: null,
+    blinkOffset: 0,
+    lastStepSign: 1,
     hp: 100,
     maxHp: 100,
     hitFlash: 0,

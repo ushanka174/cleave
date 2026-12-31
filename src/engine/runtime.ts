@@ -23,7 +23,9 @@ export function createGameRuntime(
 ): { dispose: () => void } {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setSize(container.clientWidth, container.clientHeight);
+  const initW = Math.max(1, container.clientWidth || window.innerWidth);
+  const initH = Math.max(1, container.clientHeight || window.innerHeight);
+  renderer.setSize(initW, initH);
   renderer.shadowMap.enabled = true;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   container.appendChild(renderer.domElement);
@@ -33,7 +35,7 @@ export function createGameRuntime(
 
   const camera = new THREE.PerspectiveCamera(
     60,
-    Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight),
+    initW / initH,
     0.1,
     1000
   );
@@ -50,8 +52,8 @@ export function createGameRuntime(
   let playerYaw = 0;
 
   const onResize = () => {
-    const w = Math.max(1, container.clientWidth);
-    const h = Math.max(1, container.clientHeight);
+    const w = Math.max(1, container.clientWidth || window.innerWidth);
+    const h = Math.max(1, container.clientHeight || window.innerHeight);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer.setSize(w, h);
