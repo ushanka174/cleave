@@ -13,11 +13,6 @@ export interface EnhancedRigInstance extends OriginalRigInstance {
   triggerAction: () => void;
 }
 
-/**
- * Wraps `createOriginalRig` so all hats, back accessories, faces, and procedural
- * animations stay intact while animating BOTH limbs and the equipped accessory meshes
- * (hatGroup / backGroup) when the player presses E or clicks Play.
- */
 export function createEnhancedRig(skin: AvatarSkin): EnhancedRigInstance {
   const orig = createOriginalRig(skin);
   const action = resolveAccessoryAction(skin.hat, skin.back);
@@ -32,6 +27,8 @@ export function createEnhancedRig(skin: AvatarSkin): EnhancedRigInstance {
   const leftLeg = body?.children[1];
   const rightLeg = body?.children[2];
 
+  // Lock exact starting ground height so body.position.y can NEVER drift downward
+  const baseBodyY = body ? body.position.y : 2;
   let actionElapsed = -1;
 
   return {
@@ -41,31 +38,35 @@ export function createEnhancedRig(skin: AvatarSkin): EnhancedRigInstance {
       actionElapsed = 0;
     },
     updateAnimation: (dt, speed, grounded, vx, vz, vy, yaw) => {
-      // Reset accessory mesh offsets cleanly before updating
+      if (body) body.position.y = baseBodyY;
       resetAccessoryGroups(hatGroup, backGroup);
 
-      // Run full original procedural animation first
       orig.updateAnimation(dt, speed, grounded, vx, vz, vy, yaw);
 
-      // Layer interactive body + accessory mesh animation on top
       if (actionElapsed >= 0) {
         actionElapsed += dt;
         const progress = actionElapsed / action.durationSec;
         if (progress >= 1) {
           actionElapsed = -1;
+          if (body) body.position.y = baseBodyY;
           resetAccessoryGroups(hatGroup, backGroup);
         } else {
-          applyAccessoryPose(action.id, progress, {
-            body,
-            upperBody,
-            head,
-            hatGroup,
-            backGroup,
-            leftArm,
-            rightArm,
-            leftLeg,
-            rightLeg,
-          });
+          applyAccessoryPose(
+            action.id,
+            progress,
+            {
+              body,
+              upperBody,
+              head,
+              hatGroup,
+              backGroup,
+              leftArm,
+              rightArm,
+              leftLeg,
+              rightLeg,
+            },
+            baseBodyY
+          );
         }
       }
     },
