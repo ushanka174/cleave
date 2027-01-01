@@ -5,7 +5,6 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { createEnhancedRig, type EnhancedRigInstance } from "@/engine/originalRigWrapper";
 import type { AvatarSkin } from "@/engine/playerRig";
-import { resolveAccessoryAction } from "@/engine/accessoryAnims";
 
 export function AvatarPreview3D({ skin }: { skin: AvatarSkin }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -14,22 +13,26 @@ export function AvatarPreview3D({ skin }: { skin: AvatarSkin }) {
   const [error, setError] = useState<string | null>(null);
 
   skinRef.current = skin;
-  const currentAction = resolveAccessoryAction(skin.hat, skin.back);
 
   useEffect(() => {
     const el = hostRef.current;
     if (!el) return;
 
-    const width = el.clientWidth || 260;
-    const height = el.clientHeight || 340;
+    const width = el.clientWidth || 300;
+    const height = el.clientHeight || 360;
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 100);
-    camera.position.set(0, 3.0, 8.6);
+    const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 100);
+    // Pulled back cleanly so tall hats (crown, wizard, winghelm) never clip at the top
+    camera.position.set(0, 3.3, 11.2);
 
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+        powerPreference: "high-performance",
+      });
     } catch {
       setError("WebGL unavailable");
       return;
@@ -40,30 +43,34 @@ export function AvatarPreview3D({ skin }: { skin: AvatarSkin }) {
     el.appendChild(renderer.domElement);
 
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, 2.5, 0);
+    controls.target.set(0, 2.45, 0);
     controls.enablePan = false;
     controls.enableDamping = true;
-    controls.minDistance = 4.5;
-    controls.maxDistance = 14;
-    controls.maxPolarAngle = Math.PI * 0.55;
+    controls.dampingFactor = 0.06;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 1.6;
+    controls.minDistance = 6.2;
+    controls.maxDistance = 16;
+    controls.maxPolarAngle = Math.PI * 0.54;
     controls.update();
 
-    scene.add(new THREE.HemisphereLight(0xf8fafc, 0x1e293b, 1.35));
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.5);
+    scene.add(new THREE.HemisphereLight(0xf7f5f0, 0x2b2622, 1.35));
+    const keyLight = new THREE.DirectionalLight(0xf7f5f0, 1.5);
     keyLight.position.set(4, 9, 6);
     scene.add(keyLight);
-    const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.65);
+    const rimLight = new THREE.DirectionalLight(0xdad2c1, 0.55);
     rimLight.position.set(-5, 4, -5);
     scene.add(rimLight);
 
-    const pedestalGeo = new THREE.CylinderGeometry(1.75, 1.9, 0.14, 32);
+    // Warm Warp-matched pedestal
+    const pedestalGeo = new THREE.CylinderGeometry(1.75, 1.9, 0.12, 48);
     const pedestalMat = new THREE.MeshStandardMaterial({
-      color: 0x1f2430,
-      roughness: 0.7,
-      metalness: 0.15,
+      color: 0x3f3a36,
+      roughness: 0.78,
+      metalness: 0.05,
     });
     const pedestal = new THREE.Mesh(pedestalGeo, pedestalMat);
-    pedestal.position.y = -0.07;
+    pedestal.position.y = -0.06;
     scene.add(pedestal);
 
     const rigHolder = new THREE.Group();
@@ -74,15 +81,24 @@ export function AvatarPreview3D({ skin }: { skin: AvatarSkin }) {
 
     triggerRef.current = () => rig.triggerAction();
 
-    let isDragging = false;
-    const onStart = () => { isDragging = true; };
-    const onEnd = () => { isDragging = false; };
+    // Pause autoRotate smoothly while user drags, resume gently after release
+    let resumeTimer: ReturnType<typeof setTimeout> | null = null;
+    const onStart = () => {
+      if (resumeTimer) clearTimeout(resumeTimer);
+      controls.autoRotate = false;
+    };
+    const onEnd = () => {
+      if (resumeTimer) clearTimeout(resumeTimer);
+      resumeTimer = setTimeout(() => {
+        controls.autoRotate = true;
+      }, 1400);
+    };
     controls.addEventListener("start", onStart);
     controls.addEventListener("end", onEnd);
 
     const ro = new ResizeObserver(() => {
-      const w = el.clientWidth || 260;
-      const h = el.clientHeight || 340;
+      const w = el.clientWidth || 300;
+      const h = el.clientHeight || 360;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
@@ -93,9 +109,8 @@ export function AvatarPreview3D({ skin }: { skin: AvatarSkin }) {
     let prev = performance.now();
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
-      const dt = Math.min(0.05, (now - prev) / 1000);
+      const dt = Math.min(0.05, Math.max(0.001, (now - prev) / 1000));
       prev = now;
-      if (!isDragging) rigHolder.rotation.y += dt * 0.45;
       rig.updateAnimation(dt, 0, true);
       controls.update();
       renderer.render(scene, camera);
@@ -112,6 +127,7 @@ export function AvatarPreview3D({ skin }: { skin: AvatarSkin }) {
 
     return () => {
       triggerRef.current = null;
+      if (resumeTimer) clearTimeout(resumeTimer);
       cancelAnimationFrame(raf);
       ro.disconnect();
       controls.removeEventListener("start", onStart);
@@ -129,14 +145,24 @@ export function AvatarPreview3D({ skin }: { skin: AvatarSkin }) {
   useEffect(() => {
     const el = hostRef.current as (HTMLDivElement & { __refreshRig?: () => void }) | null;
     el?.__refreshRig?.();
-  }, [skin.head, skin.torso, skin.leftArm, skin.rightArm, skin.leftLeg, skin.rightLeg, skin.face, skin.hat, skin.back]);
+  }, [
+    skin.head,
+    skin.torso,
+    skin.leftArm,
+    skin.rightArm,
+    skin.leftLeg,
+    skin.rightLeg,
+    skin.face,
+    skin.hat,
+    skin.back,
+  ]);
 
   return (
-    <div className="flex flex-col items-center justify-center gap-2.5 rounded-[3px] border border-surface-line bg-surface-1 p-3">
+    <div className="flex flex-col gap-2.5">
       <div
         ref={hostRef}
         onContextMenu={(e) => e.preventDefault()}
-        className="relative select-none aspect-[3/4] w-full max-w-[280px] cursor-grab overflow-hidden rounded-md bg-gradient-to-b from-surface-2/80 to-surface-0 active:cursor-grabbing"
+        className="relative aspect-[4/5] w-full cursor-grab select-none overflow-hidden rounded-[4px] bg-surface-0 active:cursor-grabbing"
       >
         {error && (
           <div className="flex h-full items-center justify-center px-4 text-center text-xs text-ink-mute">
@@ -147,11 +173,10 @@ export function AvatarPreview3D({ skin }: { skin: AvatarSkin }) {
       <button
         type="button"
         onClick={() => triggerRef.current?.()}
-        className="w-full rounded-md border border-surface-line bg-surface-2 px-3 py-2 text-xs font-semibold text-ink transition-colors hover:border-ink-mute hover:bg-surface-0"
+        className="w-full rounded-[3px] border border-surface-line bg-surface-2 px-3 py-2 text-xs font-medium text-ink transition-colors hover:border-ink-mute hover:bg-surface-0"
       >
         Play Wave
       </button>
-      <p className="text-[11px] text-ink-mute">Drag to orbit · Scroll to zoom</p>
     </div>
   );
 }
