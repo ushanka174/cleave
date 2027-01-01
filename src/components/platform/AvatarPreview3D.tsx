@@ -135,7 +135,8 @@ export function AvatarPreview3D({ skin }: { skin: AvatarSkin }) {
     <div className="flex flex-col items-center justify-center gap-2.5 rounded-lg border border-surface-line bg-surface-1 p-3">
       <div
         ref={hostRef}
-        className="relative aspect-[3/4] w-full max-w-[280px] cursor-grab overflow-hidden rounded-md bg-gradient-to-b from-surface-2/80 to-surface-0 active:cursor-grabbing"
+        onContextMenu={(e) => e.preventDefault()}
+        className="relative select-none aspect-[3/4] w-full max-w-[280px] cursor-grab overflow-hidden rounded-md bg-gradient-to-b from-surface-2/80 to-surface-0 active:cursor-grabbing"
       >
         {error && (
           <div className="flex h-full items-center justify-center px-4 text-center text-xs text-zinc-400">

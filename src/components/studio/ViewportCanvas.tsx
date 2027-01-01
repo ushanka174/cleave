@@ -41,7 +41,7 @@ function PlayTestViewport({ sceneData }: { sceneData: SceneData }) {
 
   return (
     <div className="relative h-full w-full flex-1 bg-[#6cb8ff]">
-      <div ref={hostRef} className="h-full w-full touch-none" />
+      <div ref={hostRef} onContextMenu={(e) => e.preventDefault()} className="h-full w-full touch-none" />
       <MobileControls
         onMove={(f, r) => runtimeRef.current?.setTouchMove(f, r)}
         onJump={(p) => runtimeRef.current?.setTouchJump(p)}

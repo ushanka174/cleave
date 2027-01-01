@@ -220,7 +220,7 @@ export function GameCanvas({
 
   return (
     <div className="fixed inset-0 bg-[#6cb8ff]">
-      <div ref={hostRef} className="h-full w-full touch-none cursor-grab active:cursor-grabbing" />
+      <div ref={hostRef} onContextMenu={(e) => e.preventDefault()} className="h-full w-full select-none touch-none cursor-grab active:cursor-grabbing" />
       <ControlsHint />
       <MobileControls
         onMove={(f, r) => runtimeRef.current?.setTouchMove(f, r)}
