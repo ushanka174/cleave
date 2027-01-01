@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { getAuthUser } from "@/lib/auth";
 
@@ -105,4 +106,79 @@ export async function DELETE(
     return NextResponse.json({ error: "Failed to delete game" }, { status: 500 });
   }
   return NextResponse.json({ ok: true });
+}
+
+const MAX_THUMBNAIL_DATA_URL_LEN = 350_000;
+
+const patchThumbnailSchema = z
+  .string()
+  .min(1)
+  .max(MAX_THUMBNAIL_DATA_URL_LEN)
+  .refine((val) => {
+    if (val.startsWith("/assets/")) return true;
+    if (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(val)) return true;
+    try {
+      return new URL(val).protocol === "https:";
+    } catch {
+      return false;
+    }
+  }, "Thumbnail must be an uploaded image, /assets/ path, or https:// URL");
+
+const patchGameSchema = z.object({
+  title: z.string().trim().min(1).max(80).optional(),
+  description: z.string().max(1000).optional(),
+  thumbnailUrl: patchThumbnailSchema.optional(),
+});
+
+// PATCH /api/games/:id — owner-only update for title, description, or thumbnail
+export async function PATCH(
+  req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  const { id } = await context.params;
+  const me = await getAuthUser(req);
+  if (!me) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const parsed = patchGameSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Invalid thumbnail or game details" }, { status: 400 });
+  }
+
+  const supabase = getSupabaseAdmin();
+  const { data: game } = await supabase
+    .from("games")
+    .select("id, owner_id")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (!game) return NextResponse.json({ error: "Game not found" }, { status: 404 });
+  if (game.owner_id !== me.id) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  if (parsed.data.title !== undefined) updates.title = parsed.data.title;
+  if (parsed.data.description !== undefined) updates.description = parsed.data.description;
+  if (parsed.data.thumbnailUrl !== undefined) updates.thumbnail_url = parsed.data.thumbnailUrl;
+
+  const { data: updated, error } = await supabase
+    .from("games")
+    .update(updates)
+    .eq("id", game.id)
+    .select("id, title, description, thumbnail_url, updated_at")
+    .single();
+
+  if (error || !updated) {
+    return NextResponse.json({ error: "Failed to update game" }, { status: 500 });
+  }
+
+  return NextResponse.json({
+    game: {
+      id: updated.id,
+      title: updated.title,
+      description: updated.description,
+      thumbnailUrl: updated.thumbnail_url,
+      updatedAt: updated.updated_at,
+    },
+  });
 }

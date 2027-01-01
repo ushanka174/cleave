@@ -7,6 +7,9 @@ import { StudioToolbar } from "./StudioToolbar";
 import { SceneTreePanel } from "./SceneTreePanel";
 import { ViewportCanvas } from "./ViewportCanvas";
 import { PropertiesPanel } from "./PropertiesPanel";
+import { LogicUiDrawer } from "./LogicUiDrawer";
+import { CustomHudOverlay } from "@/components/play/CustomHudOverlay";
+import { startSandboxedScript, type ScriptRunnerHandle } from "@/engine/scriptSandbox";
 import type { SceneData } from "@/types/scene";
 
 export function StudioShell({ gameId }: { gameId: string }) {
@@ -26,6 +29,42 @@ export function StudioShell({ gameId }: { gameId: string }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [mobilePanel, setMobilePanel] = useState<"none" | "tree" | "props">("none");
+  const [scriptLogs, setScriptLogs] = useState<string[]>([]);
+  const [hudVars, setHudVars] = useState<Record<string, string | number | boolean>>({});
+  const [hudToast, setHudToast] = useState<string | null>(null);
+  const [runners, setRunners] = useState<ScriptRunnerHandle[]>([]);
+  const updateObject = useStudioStore((s) => s.updateObject);
+
+  // Start sandboxed scripts automatically in Studio Play mode and stop cleanly on Stop
+  useEffect(() => {
+    if (!isPlaying) {
+      setHudVars({});
+      setHudToast(null);
+      return;
+    }
+    const activeRunners: ScriptRunnerHandle[] = [];
+    const scripts = scene.objects.filter((o) => o.type === "script");
+    for (const scr of scripts) {
+      const code = typeof scr.props.code === "string" ? scr.props.code : "";
+      if (!code.trim()) continue;
+      const handle = startSandboxedScript(code, {
+        log: (msg) => setScriptLogs((prev) => [...prev.slice(-99), `[${scr.name}] ${msg}`]),
+        toast: (msg) => {
+          setHudToast(msg);
+          setTimeout(() => setHudToast((cur) => (cur === msg ? null : cur)), 2500);
+        },
+        setVar: (key, value) => setHudVars((prev) => ({ ...prev, [key]: value })),
+        setObjectPosition: (id, pos) => updateObject(id, { position: pos }, true),
+      });
+      activeRunners.push(handle);
+    }
+    setRunners(activeRunners);
+    return () => {
+      for (const r of activeRunners) r.stop();
+      setRunners([]);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPlaying]);
 
   useEffect(() => {
     let active = true;
@@ -172,7 +211,18 @@ export function StudioShell({ gameId }: { gameId: string }) {
             <PropertiesPanel />
           </div>
         )}
+        {isPlaying && (
+          <CustomHudOverlay
+            nodes={scene.uiNodes ?? []}
+            vars={hudVars}
+            toast={hudToast}
+            onEvent={(ev) => runners.forEach((r) => r.sendEvent(ev))}
+          />
+        )}
       </div>
+      {!isPlaying && (
+        <LogicUiDrawer logs={scriptLogs} onClearLogs={() => setScriptLogs([])} />
+      )}
     </div>
   );
 }

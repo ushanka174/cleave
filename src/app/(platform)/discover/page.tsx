@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { GameCard, type GameCardData } from "@/components/platform/GameCard";
+import { WebglHero } from "@/components/platform/WebglHero";
 
 const PAGE_SIZE = 24;
 
@@ -60,80 +61,90 @@ function DiscoverContent() {
     : games;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-surface-line pb-4">
+    <div className="grid grid-cols-12 gap-5">
+      {!query && <WebglHero publishedCount={total || games.length} />}
+
+      <div
+        id="worlds-grid"
+        className="col-span-12 flex flex-wrap items-end justify-between gap-4 border-b border-surface-line pb-3 pt-2"
+      >
         <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-white">
-            {query ? `Results for "${query}"` : "Worlds"}
-          </h1>
-          <p className="mt-0.5 text-sm text-zinc-400">
+          <h2 className="type-body font-semibold text-white">
+            {query ? `Results for "${query}"` : "Published worlds"}
+          </h2>
+          <p className="type-meta mt-0.5 text-zinc-400">
             {loading
               ? "Loading..."
               : query
                 ? `${filtered.length} matching of ${games.length} loaded`
-                : `${total || filtered.length} published`}
+                : `${total || filtered.length} available`}
           </p>
         </div>
-        <Link
-          href="/studio/new"
-          className="rounded bg-zinc-100 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 transition-colors hover:bg-white"
-        >
-          New world
-        </Link>
+        {query && (
+          <button
+            type="button"
+            onClick={() => router.push("/discover")}
+            className="type-meta rounded-md border border-surface-line bg-surface-1 px-3 py-1.5 text-zinc-200 hover:border-zinc-500 hover:text-white"
+          >
+            Clear search
+          </button>
+        )}
       </div>
 
       {error ? (
-        <p className="rounded border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-200">
+        <p className="type-body col-span-12 rounded-xl border border-surface-line bg-surface-1 p-4 text-zinc-200">
           {error}
         </p>
       ) : loading ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
-          {Array.from({ length: 8 }).map((_, i) => (
-            <div key={i} className="overflow-hidden rounded-lg border border-surface-line bg-surface-1">
-              <div className="aspect-video w-full animate-pulse bg-surface-2" />
-              <div className="space-y-2 p-2.5">
-                <div className="h-3.5 w-2/3 animate-pulse rounded bg-surface-2" />
-                <div className="h-3 w-1/3 animate-pulse rounded bg-surface-2" />
-              </div>
+        Array.from({ length: 8 }).map((_, i) => (
+          <div
+            key={i}
+            className="col-span-12 overflow-hidden rounded-xl border border-surface-line bg-surface-1 sm:col-span-6 lg:col-span-4 xl:col-span-3"
+          >
+            <div className="aspect-video w-full animate-pulse bg-surface-2" />
+            <div className="space-y-2 p-3.5">
+              <div className="h-4 w-2/3 animate-pulse rounded bg-surface-2" />
+              <div className="h-3 w-1/3 animate-pulse rounded bg-surface-2" />
             </div>
-          ))}
-        </div>
+          </div>
+        ))
       ) : filtered.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-surface-line p-10 text-center">
+        <div className="col-span-12 rounded-xl border border-dashed border-surface-line p-12 text-center">
           {query ? (
             <>
-              <p className="text-sm text-zinc-300">No loaded worlds match &ldquo;{query}&rdquo;.</p>
+              <p className="type-body text-zinc-300">No loaded worlds match &ldquo;{query}&rdquo;.</p>
               <button
                 type="button"
                 onClick={() => router.push("/discover")}
-                className="mt-3 rounded border border-surface-line bg-surface-1 px-3 py-1.5 text-xs font-medium text-zinc-100 hover:bg-surface-2"
+                className="type-meta mt-4 rounded-lg border border-surface-line bg-surface-1 px-4 py-2 text-zinc-100 hover:border-zinc-500"
               >
                 Clear search
               </button>
             </>
           ) : (
             <>
-              <p className="text-sm text-zinc-300">No published worlds match yet.</p>
-              <Link href="/studio/new" className="mt-2 inline-block text-sm font-medium text-accent hover:underline">
-                Build the first one in Studio
+              <p className="type-body text-zinc-300">No published worlds yet.</p>
+              <Link
+                href="/studio/new"
+                className="type-meta mt-3 inline-block text-accent hover:underline"
+              >
+                Build the first world in Studio
               </Link>
             </>
           )}
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
-            {filtered.map((game) => (
-              <GameCard key={game.id} game={game} />
-            ))}
-          </div>
+          {filtered.map((game) => (
+            <GameCard key={game.id} game={game} />
+          ))}
           {games.length < total && (
-            <div className="flex justify-center pt-2">
+            <div className="col-span-12 flex justify-center pt-2">
               <button
                 type="button"
                 onClick={loadMore}
                 disabled={loadingMore}
-                className="rounded border border-surface-line bg-surface-1 px-4 py-2 text-xs font-medium text-zinc-200 transition-colors hover:border-zinc-500 hover:text-white disabled:opacity-50"
+                className="type-meta rounded-lg border border-surface-line bg-surface-1 px-5 py-2.5 text-zinc-200 hover:border-zinc-500 hover:text-white disabled:opacity-50"
               >
                 {loadingMore ? "Loading..." : `Load more (${total - games.length} left)`}
               </button>
@@ -147,7 +158,7 @@ function DiscoverContent() {
 
 export default function DiscoverPage() {
   return (
-    <Suspense fallback={<div className="text-sm text-zinc-400">Loading...</div>}>
+    <Suspense fallback={<div className="type-meta text-zinc-400">Loading...</div>}>
       <DiscoverContent />
     </Suspense>
   );

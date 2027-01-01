@@ -11,15 +11,18 @@ const config: Config = {
       },
       colors: {
         surface: {
-          0: "#0a0a0a",
-          1: "#111111",
-          2: "#18181b",
-          line: "#242427",
+          0: "#090b10",
+          1: "#0f131a",
+          2: "#161b25",
+          line: "#232a37",
         },
         accent: {
-          DEFAULT: "#10b981",
-          hover: "#059669",
+          DEFAULT: "#f6821f",
+          hover: "#fb923c",
         },
+      },
+      boxShadow: {
+        card: "0 1px 0 0 rgba(255,255,255,0.03) inset, 0 8px 24px -12px rgba(0,0,0,0.65)",
       },
     },
   },

@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { SceneData, SceneObject, SceneObjectType, Vec3 } from "@/types/scene";
+import type { SceneData, SceneObject, SceneObjectType, UiNode, UiNodeType, Vec3 } from "@/types/scene";
 import { DEFAULT_BASEPLATE_SCENE } from "@/lib/default-scene";
 import { APP_CONFIG } from "@/lib/constants";
 
@@ -21,6 +21,7 @@ interface StudioState {
   focusRequest: number;
 
   scene: SceneData;
+  playSnapshot: SceneData | null;
   past: SceneData[];
   future: SceneData[];
 
@@ -45,6 +46,9 @@ interface StudioState {
   ) => void;
   pushSnapshot: (snapshot: SceneData) => void;
   updateObjectProp: (id: string, key: string, value: string | number | boolean) => void;
+  addUiNode: (type: UiNodeType) => void;
+  updateUiNode: (id: string, patch: Partial<Omit<UiNode, "id">>) => void;
+  deleteUiNode: (id: string) => void;
 
   undo: () => void;
   redo: () => void;
@@ -72,6 +76,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   showGrid: true,
   focusRequest: 0,
   scene: structuredClone(DEFAULT_BASEPLATE_SCENE),
+  playSnapshot: null,
   past: [],
   future: [],
 
@@ -228,8 +233,58 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     });
   },
 
-  togglePlay: () => set((s) => ({ isPlaying: !s.isPlaying })),
+  togglePlay: () =>
+    set((s) => {
+      if (!s.isPlaying) {
+        return { isPlaying: true, playSnapshot: structuredClone(s.scene) };
+      }
+      return {
+        isPlaying: false,
+        scene: s.playSnapshot ?? s.scene,
+        playSnapshot: null,
+      };
+    }),
   setSaving: (isSaving) => set({ isSaving }),
   markSaved: () => set({ isDirty: false, isSaving: false }),
   markPublished: () => set({ isPublished: true, isDirty: false }),
+
+  addUiNode: (type) => {
+    const id = `ui_${crypto.randomUUID().slice(0, 8)}`;
+    const defaults: Record<UiNodeType, Omit<UiNode, "id">> = {
+      text: { type: "text", anchor: "top-left", label: "Score: {{score}}", color: "#f4f4f5" },
+      button: { type: "button", anchor: "bottom-right", label: "+1 Score", event: "add_score", color: "#34d399" },
+      bar: { type: "bar", anchor: "top-center", label: "Energy", value: "{{energy}}", color: "#60a5fa" },
+      panel: { type: "panel", anchor: "top-right", label: "Status", value: "{{status}}", color: "#e4e4e7" },
+    };
+    set((s) => ({
+      past: pushHistory(s.past, s.scene),
+      future: [],
+      isDirty: true,
+      scene: { ...s.scene, uiNodes: [...(s.scene.uiNodes ?? []), { id, ...defaults[type] }] },
+    }));
+  },
+
+  updateUiNode: (id, patch) => {
+    set((s) => ({
+      past: pushHistory(s.past, s.scene),
+      future: [],
+      isDirty: true,
+      scene: {
+        ...s.scene,
+        uiNodes: (s.scene.uiNodes ?? []).map((n) => (n.id === id ? { ...n, ...patch } : n)),
+      },
+    }));
+  },
+
+  deleteUiNode: (id) => {
+    set((s) => ({
+      past: pushHistory(s.past, s.scene),
+      future: [],
+      isDirty: true,
+      scene: {
+        ...s.scene,
+        uiNodes: (s.scene.uiNodes ?? []).filter((n) => n.id !== id),
+      },
+    }));
+  },
 }));
