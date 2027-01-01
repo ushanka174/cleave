@@ -66,7 +66,7 @@ export function MobileBottomNav() {
               key={tab.href}
               href={tab.href}
               className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
-                active ? "text-white" : "text-zinc-500 hover:text-zinc-300"
+                active ? "text-white" : "text-zinc-400 hover:text-zinc-100"
               }`}
             >
               {tab.icon}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AvatarPreview3D } from "@/components/platform/AvatarPreview3D";
 
 const FACES = [
   { id: "smile", label: "Smile" },
@@ -129,62 +130,8 @@ export default function AvatarPage() {
         </p>
       )}
 
-      <div className="grid gap-6 md:grid-cols-[260px_1fr]">
-        {/* Clean flat block avatar preview */}
-        <div className="flex flex-col items-center justify-center rounded-lg border border-surface-line bg-surface-1 p-6">
-          <div className="relative flex flex-col items-center">
-            {skin.hat !== "none" && (
-              <span className="mb-1 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
-                Hat: {skin.hat}
-              </span>
-            )}
-            {/* Head */}
-            <div
-              onClick={() => setActivePart("head")}
-              className="flex h-16 w-16 cursor-pointer items-center justify-center rounded border border-black/30 text-[11px] font-mono font-bold text-black/70"
-              style={{ backgroundColor: skin.head }}
-            >
-              {skin.face}
-            </div>
-            {/* Torso + Arms */}
-            <div className="mt-1 flex items-start gap-1">
-              <div
-                onClick={() => setActivePart("leftArm")}
-                className="h-24 w-9 cursor-pointer rounded border border-black/30"
-                style={{ backgroundColor: skin.leftArm }}
-              />
-              <div
-                onClick={() => setActivePart("torso")}
-                className="h-24 w-20 cursor-pointer rounded border border-black/30"
-                style={{ backgroundColor: skin.torso }}
-              />
-              <div
-                onClick={() => setActivePart("rightArm")}
-                className="h-24 w-9 cursor-pointer rounded border border-black/30"
-                style={{ backgroundColor: skin.rightArm }}
-              />
-            </div>
-            {/* Legs */}
-            <div className="mt-1 flex gap-1">
-              <div
-                onClick={() => setActivePart("leftLeg")}
-                className="h-24 cursor-pointer rounded border border-black/30"
-                style={{ width: 38, backgroundColor: skin.leftLeg }}
-              />
-              <div
-                onClick={() => setActivePart("rightLeg")}
-                className="h-24 cursor-pointer rounded border border-black/30"
-                style={{ width: 38, backgroundColor: skin.rightLeg }}
-              />
-            </div>
-            {skin.back !== "none" && (
-              <span className="mt-3 font-mono text-[11px] uppercase tracking-wider text-zinc-400">
-                Back: {skin.back}
-              </span>
-            )}
-          </div>
-          <p className="mt-4 text-xs text-zinc-500">Click any body part to recolor</p>
-        </div>
+      <div className="grid gap-6 md:grid-cols-[290px_1fr]">
+        <AvatarPreview3D skin={skin} />
 
         {/* Controls */}
         <div className="space-y-6">

@@ -45,6 +45,17 @@ export function StudioToolbar({
     markPublished,
   } = useStudioStore();
   const [actionError, setActionError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [showCopyLink, setShowCopyLink] = useState(false);
+
+  const flashNotice = (msg: string, withCopy = false) => {
+    setNotice(msg);
+    setShowCopyLink(withCopy);
+    setTimeout(() => {
+      setNotice(null);
+      setShowCopyLink(false);
+    }, 4000);
+  };
 
   const handleSave = async (): Promise<boolean> => {
     setSaving(true);
@@ -57,6 +68,7 @@ export function StudioToolbar({
       });
       if (res.ok) {
         markSaved();
+        flashNotice("Saved");
         return true;
       }
       const data = await res.json().catch(() => ({}));
@@ -77,6 +89,7 @@ export function StudioToolbar({
       const res = await fetch(`/api/games/${gameId}/publish`, { method: "POST" });
       if (res.ok) {
         markPublished();
+        flashNotice("Published!", true);
       } else {
         const data = await res.json().catch(() => ({}));
         setActionError(typeof data.error === "string" ? data.error : "Publish failed.");
@@ -107,6 +120,24 @@ export function StudioToolbar({
         {actionError && (
           <span role="alert" className="text-[11px] text-red-400">
             {actionError}
+          </span>
+        )}
+        {!actionError && notice && (
+          <span role="status" className="inline-flex items-center gap-1.5 text-[11px] text-emerald-400">
+            {notice}
+            {showCopyLink && (
+              <button
+                type="button"
+                onClick={() => {
+                  const url = `${window.location.origin}/play/${gameId}`;
+                  void navigator.clipboard?.writeText(url);
+                  setNotice("Link copied");
+                }}
+                className="rounded border border-emerald-500/40 px-1.5 py-0.5 text-[10px] text-emerald-200 hover:bg-emerald-500/20"
+              >
+                Copy link
+              </button>
+            )}
           </span>
         )}
       </div>

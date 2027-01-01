@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { getSupabaseBrowser } from "@/lib/supabase-client";
+import { acquireRoomClient, getRoomWsBaseUrl, releaseRoomClient } from "@/lib/room-client";
 import { getOrCreateGuestIdentity, type PlayerIdentity } from "@/lib/guest";
 
 interface PresentPlayer {
@@ -34,6 +35,63 @@ export function PlayerHud({ gameId }: { gameId: string }) {
 
   useEffect(() => {
     if (!me) return;
+
+    if (getRoomWsBaseUrl()) {
+      const client = acquireRoomClient(gameId, me.id, me.username);
+      const byId = new Map<string, PresentPlayer>();
+      byId.set(me.id, {
+        id: me.id,
+        username: me.username,
+        isGuest: me.isGuest,
+        joinedAt: new Date().toISOString(),
+      });
+      const flush = () => {
+        const list = Array.from(byId.values());
+        list.sort((a, b) => a.joinedAt.localeCompare(b.joinedAt));
+        setPlayers(list);
+      };
+      flush();
+
+      const unsubStatus = client?.onStatus(setConnected);
+      const unsubMsg = client?.subscribe((msg) => {
+        if (msg.type === "room:snapshot" && Array.isArray(msg.players)) {
+          byId.clear();
+          for (const raw of msg.players) {
+            const p = raw as { id?: unknown; username?: unknown };
+            if (typeof p.id !== "string" || typeof p.username !== "string") continue;
+            byId.set(p.id, {
+              id: p.id,
+              username: p.username,
+              isGuest: p.id.startsWith("guest-"),
+              joinedAt: new Date().toISOString(),
+            });
+          }
+          flush();
+        } else if (msg.type === "player:join" && msg.player) {
+          const p = msg.player as { id?: unknown; username?: unknown };
+          if (typeof p.id === "string" && typeof p.username === "string") {
+            byId.set(p.id, {
+              id: p.id,
+              username: p.username,
+              isGuest: p.id.startsWith("guest-"),
+              joinedAt: new Date().toISOString(),
+            });
+            flush();
+          }
+        } else if (msg.type === "player:leave" && typeof msg.id === "string") {
+          byId.delete(msg.id);
+          flush();
+        }
+      });
+
+      return () => {
+        unsubStatus?.();
+        unsubMsg?.();
+        releaseRoomClient(gameId, me.id);
+        setConnected(false);
+      };
+    }
+
     const supabase = getSupabaseBrowser();
     if (!supabase) {
       setConnected(false);
@@ -188,9 +246,9 @@ export function PlayerHud({ gameId }: { gameId: string }) {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-medium text-zinc-100">
                       {p.username}
-                      {isSelf && <span className="ml-1 text-[10px] text-zinc-500">(you)</span>}
+                      {isSelf && <span className="ml-1 text-[10px] text-zinc-400">(you)</span>}
                     </p>
-                    <p className="text-[10px] text-zinc-500">
+                    <p className="text-[10px] text-zinc-400">
                       {p.isGuest ? "Guest" : "Member"}
                     </p>
                   </div>

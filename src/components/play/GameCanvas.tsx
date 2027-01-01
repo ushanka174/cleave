@@ -12,6 +12,7 @@ import { getSupabaseBrowser } from "@/lib/supabase-client";
 import { acquireRoomClient, getRoomWsBaseUrl, releaseRoomClient } from "@/lib/room-client";
 import type { PlayerIdentity } from "@/lib/guest";
 import { MobileControls } from "./MobileControls";
+import { ControlsHint } from "./ControlsHint";
 
 type RuntimeRef = {
   setTouchMove: (forward: number, right: number) => void;
@@ -220,6 +221,7 @@ export function GameCanvas({
   return (
     <div className="fixed inset-0 bg-[#6cb8ff]">
       <div ref={hostRef} className="h-full w-full touch-none cursor-grab active:cursor-grabbing" />
+      <ControlsHint />
       <MobileControls
         onMove={(f, r) => runtimeRef.current?.setTouchMove(f, r)}
         onJump={(p) => runtimeRef.current?.setTouchJump(p)}

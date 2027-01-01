@@ -57,6 +57,7 @@ export interface RuntimeOptions {
 
 type RigHandle = {
   root: THREE.Group;
+  triggerAction?: () => void;
   updateAnimation: (
     dt: number,
     speed: number,
@@ -109,6 +110,7 @@ function buildRig(skin: AvatarSkin, _onError?: (msg: string) => void): RigHandle
 
   return {
     root: container,
+    triggerAction: () => activeGlb?.triggerAction(),
     updateAnimation: (dt, speed, grounded) => {
       if (activeGlb) activeGlb.updateAnimation(dt, speed, grounded);
       else basic.updateAnimation(dt, speed, grounded);
@@ -184,6 +186,12 @@ export function createGameRuntime(
   const world = loadSceneObjects(scene, opts.sceneData);
 
   const rig = buildRig(opts.skin, opts.onError);
+  const onActionKey = (e: KeyboardEvent) => {
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA") return;
+    if (e.key === "e" || e.key === "E") rig.triggerAction?.();
+  };
+  window.addEventListener("keydown", onActionKey);
   scene.add(rig.root);
 
   // Local player overhead chat bubble
@@ -647,6 +655,7 @@ export function createGameRuntime(
       window.removeEventListener("resize", onResize);
       clearLocalChatBubble();
       Array.from(remotePlayers.keys()).forEach((id) => removeRemotePlayer(id));
+      window.removeEventListener("keydown", onActionKey);
       controls.dispose();
       disposeSky?.();
       world.dispose();
