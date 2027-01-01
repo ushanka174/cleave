@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
-import { StatusDot, type PresenceStatus } from "@/components/platform/StatusBadge";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { AvatarHeadIcon } from "@/components/platform/AvatarHeadIcon";
+import type { PresenceStatus } from "@/components/platform/StatusBadge";
 
 interface FriendItem {
   id: string;
@@ -18,12 +20,19 @@ interface PendingReq {
   createdAt: string;
 }
 
-export default function FriendsPage() {
+type FriendsTab = "all" | "incoming" | "sent";
+
+function FriendsContent() {
+  const sp = useSearchParams();
+  const query = (sp.get("q") ?? "").trim().toLowerCase();
+
+  const [tab, setTab] = useState<FriendsTab>("all");
   const [friends, setFriends] = useState<FriendItem[]>([]);
   const [incoming, setIncoming] = useState<PendingReq[]>([]);
   const [outgoing, setOutgoing] = useState<PendingReq[]>([]);
   const [username, setUsername] = useState("");
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   const loadAll = useCallback(async () => {
     const [fRes, rRes] = await Promise.all([fetch("/api/friends"), fetch("/api/friends/requests")]);
@@ -53,7 +62,7 @@ export default function FriendsPage() {
     const data = await res.json().catch(() => ({}));
     if (res.ok) {
       setUsername("");
-      setFeedback("Request sent.");
+      setFeedback("Friend request sent.");
       loadAll();
     } else {
       setFeedback(data.error ?? "Could not send request.");
@@ -82,12 +91,26 @@ export default function FriendsPage() {
     loadAll();
   };
 
+  const handleCopyInvite = async () => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/discover`);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  const filteredFriends = query
+    ? friends.filter((f) => f.username.toLowerCase().includes(query))
+    : friends;
+
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-surface-line pb-4">
+    <div className="grid grid-cols-12 gap-5">
+      <div className="col-span-12 flex flex-wrap items-end justify-between gap-4 border-b border-surface-line pb-4">
         <div>
-          <h1 className="font-display text-2xl font-bold text-white">Friends</h1>
-          <p className="mt-0.5 text-sm text-zinc-400">
+          <h1 className="type-display text-white">Friends</h1>
+          <p className="type-meta mt-0.5 text-zinc-400">
             {friends.filter((f) => f.status !== "OFFLINE").length} online · {friends.length} total
           </p>
         </div>
@@ -96,14 +119,14 @@ export default function FriendsPage() {
           <input
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            placeholder="Username"
+            placeholder="Add by username..."
             aria-label="Friend username"
-            className="h-9 min-w-0 flex-1 rounded-md border border-surface-line bg-surface-1 px-3 text-sm text-zinc-100 placeholder-zinc-500 focus:border-zinc-500 sm:w-52 sm:flex-none"
+            className="type-meta h-9 min-w-0 flex-1 rounded-lg border border-surface-line bg-surface-1 px-3 text-zinc-100 placeholder-zinc-400 focus:border-accent focus:outline-none sm:w-52 sm:flex-none"
           />
           <button
             type="submit"
             disabled={!username.trim()}
-            className="h-9 rounded bg-zinc-100 px-3.5 text-xs font-semibold text-zinc-950 transition-colors hover:bg-white disabled:opacity-40"
+            className="type-meta h-9 rounded-lg bg-accent px-4 font-semibold text-zinc-950 transition-colors hover:bg-accent-hover disabled:opacity-40"
           >
             Add
           </button>
@@ -111,65 +134,75 @@ export default function FriendsPage() {
       </div>
 
       {feedback && (
-        <p className="rounded border border-surface-line bg-surface-1 px-3 py-2 text-xs text-zinc-200">
+        <p className="type-meta col-span-12 rounded-lg border border-surface-line bg-surface-1 px-3.5 py-2 text-zinc-200">
           {feedback}
         </p>
       )}
 
-      {incoming.length > 0 && (
-        <section className="space-y-2">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-            Incoming ({incoming.length})
-          </h2>
-          <div className="divide-y divide-surface-line overflow-hidden rounded-lg border border-surface-line bg-surface-1">
-            {incoming.map((r) => (
-              <div key={r.id} className="flex items-center justify-between px-4 py-3">
-                <span className="text-sm font-medium text-zinc-100">{r.user.username}</span>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => respond(r.id, "accept")}
-                    className="rounded bg-zinc-100 px-3 py-1 text-xs font-semibold text-zinc-950 hover:bg-white"
-                  >
-                    Accept
-                  </button>
-                  <button
-                    onClick={() => respond(r.id, "decline")}
-                    className="rounded border border-surface-line px-3 py-1 text-xs text-zinc-300 hover:bg-surface-2"
-                  >
-                    Decline
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+      {/* Tabs */}
+      <div className="col-span-12 flex items-center gap-1 border-b border-surface-line">
+        {(
+          [
+            { id: "all", label: `All (${filteredFriends.length})` },
+            { id: "incoming", label: `Incoming (${incoming.length})` },
+            { id: "sent", label: `Sent (${outgoing.length})` },
+          ] as Array<{ id: FriendsTab; label: string }>
+        ).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setTab(t.id)}
+            className={`type-meta border-b-2 px-4 py-2.5 font-semibold transition-colors ${
+              tab === t.id
+                ? "border-accent text-white"
+                : "border-transparent text-zinc-400 hover:text-zinc-200"
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
 
-      <section className="space-y-2">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-          All friends
-        </h2>
-        {friends.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-surface-line p-8 text-center text-sm text-zinc-400">
-            No friends yet. Add someone by username above.
-          </div>
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {friends.map((f) => (
+      {tab === "all" && (
+        <div className="col-span-12 grid grid-cols-12 gap-4">
+          {filteredFriends.length === 0 ? (
+            <div className="col-span-12 rounded-2xl border border-dashed border-surface-line bg-surface-1 p-10 text-center">
+              <p className="type-body font-semibold text-white">
+                {query ? `No friends match "${query}"` : "No friends yet"}
+              </p>
+              <p className="type-meta mt-1 text-zinc-400">
+                Add someone by username above or share an invite link so they can join your worlds.
+              </p>
+              <button
+                type="button"
+                onClick={handleCopyInvite}
+                className="type-meta mt-4 rounded-lg border border-surface-line bg-surface-2 px-4 py-2 font-medium text-zinc-100 hover:border-accent/60"
+              >
+                {copied ? "Invite link copied!" : "Copy Invite Link"}
+              </button>
+            </div>
+          ) : (
+            filteredFriends.map((f) => (
               <div
                 key={f.id}
-                className="flex flex-col justify-between gap-3 rounded-lg border border-surface-line bg-surface-1 p-3.5"
+                className="col-span-12 flex flex-col justify-between gap-3 rounded-xl border border-surface-line bg-surface-1 p-4 shadow-card sm:col-span-6 lg:col-span-4"
               >
                 <div className="flex items-center gap-3">
-                  <div className="relative flex h-10 w-10 items-center justify-center rounded bg-surface-2 font-display text-sm font-bold text-white">
-                    {f.username.slice(0, 2).toUpperCase()}
-                    <span className="absolute -bottom-0.5 -right-0.5">
-                      <StatusDot status={f.status} />
-                    </span>
-                  </div>
+                  <Link href={`/users/${encodeURIComponent(f.username)}`}>
+                    <AvatarHeadIcon
+                      username={f.username}
+                      size="md"
+                      online={f.status !== "OFFLINE"}
+                    />
+                  </Link>
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-white">{f.username}</p>
-                    <p className="truncate text-xs text-zinc-400">
+                    <Link
+                      href={`/users/${encodeURIComponent(f.username)}`}
+                      className="type-body block truncate font-semibold text-white hover:text-accent"
+                    >
+                      {f.username}
+                    </Link>
+                    <p className="type-meta truncate text-zinc-400">
                       {f.status === "IN_GAME" && f.currentGame
                         ? `Playing ${f.currentGame.title}`
                         : f.status === "ONLINE"
@@ -182,44 +215,107 @@ export default function FriendsPage() {
                   {f.status === "IN_GAME" && f.currentGame && (
                     <Link
                       href={`/play/${encodeURIComponent(f.currentGame.id)}?joinFriend=${encodeURIComponent(f.id)}`}
-                      className="flex-1 rounded bg-zinc-100 py-1.5 text-center text-xs font-semibold text-zinc-950 hover:bg-white"
+                      className="type-meta flex-1 rounded-lg bg-accent py-1.5 text-center font-semibold text-zinc-950 hover:bg-accent-hover"
                     >
                       Join
                     </Link>
                   )}
                   <button
+                    type="button"
                     onClick={() => unfriend(f.id)}
-                    className="rounded border border-surface-line px-2.5 py-1.5 text-xs text-zinc-400 hover:text-red-300"
+                    className="type-meta rounded-lg border border-surface-line px-3 py-1.5 text-zinc-400 hover:border-red-500/40 hover:text-red-300"
                   >
                     Remove
                   </button>
                 </div>
               </div>
-            ))}
-          </div>
-        )}
-      </section>
+            ))
+          )}
+        </div>
+      )}
 
-      {outgoing.length > 0 && (
-        <section className="space-y-2">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-            Sent ({outgoing.length})
-          </h2>
-          <div className="divide-y divide-surface-line overflow-hidden rounded-lg border border-surface-line bg-surface-1">
-            {outgoing.map((r) => (
-              <div key={r.id} className="flex items-center justify-between px-4 py-2.5 text-sm text-zinc-300">
-                <span>{r.user.username}</span>
-                <button
-                  onClick={() => respond(r.id, "decline")}
-                  className="text-xs text-zinc-500 hover:text-red-300"
-                >
-                  Cancel
-                </button>
-              </div>
-            ))}
-          </div>
-        </section>
+      {tab === "incoming" && (
+        <div className="col-span-12">
+          {incoming.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-surface-line bg-surface-1 p-8 text-center">
+              <p className="type-meta text-zinc-400">No incoming friend requests.</p>
+            </div>
+          ) : (
+            <div className="divide-y divide-surface-line overflow-hidden rounded-xl border border-surface-line bg-surface-1">
+              {incoming.map((r) => (
+                <div key={r.id} className="flex items-center justify-between px-4 py-3">
+                  <Link
+                    href={`/users/${encodeURIComponent(r.user.username)}`}
+                    className="flex items-center gap-3"
+                  >
+                    <AvatarHeadIcon username={r.user.username} size="sm" />
+                    <span className="type-body font-medium text-white hover:text-accent">
+                      {r.user.username}
+                    </span>
+                  </Link>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => respond(r.id, "accept")}
+                      className="type-meta rounded-md bg-accent px-3 py-1 font-semibold text-zinc-950 hover:bg-accent-hover"
+                    >
+                      Accept
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => respond(r.id, "decline")}
+                      className="type-meta rounded-md border border-surface-line px-3 py-1 text-zinc-300 hover:bg-surface-2"
+                    >
+                      Decline
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {tab === "sent" && (
+        <div className="col-span-12">
+          {outgoing.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-surface-line bg-surface-1 p-8 text-center">
+              <p className="type-meta text-zinc-400">No pending outgoing requests.</p>
+            </div>
+          ) : (
+            <div className="divide-y divide-surface-line overflow-hidden rounded-xl border border-surface-line bg-surface-1">
+              {outgoing.map((r) => (
+                <div key={r.id} className="flex items-center justify-between px-4 py-3">
+                  <Link
+                    href={`/users/${encodeURIComponent(r.user.username)}`}
+                    className="flex items-center gap-3"
+                  >
+                    <AvatarHeadIcon username={r.user.username} size="sm" />
+                    <span className="type-body text-zinc-200 hover:text-accent">
+                      {r.user.username}
+                    </span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => respond(r.id, "decline")}
+                    className="type-meta text-zinc-400 hover:text-red-300"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       )}
     </div>
+  );
+}
+
+export default function FriendsPage() {
+  return (
+    <Suspense fallback={<div className="type-meta text-zinc-400">Loading friends...</div>}>
+      <FriendsContent />
+    </Suspense>
   );
 }

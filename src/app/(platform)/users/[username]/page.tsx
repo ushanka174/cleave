@@ -185,7 +185,7 @@ export default function UserProfilePage() {
           <h2 className="type-body font-semibold text-white">Avatar</h2>
           <p className="type-meta text-zinc-400">Drag to rotate · Scroll to zoom</p>
         </div>
-        <div className="h-[340px] w-full bg-surface-0">
+        <div className="w-full bg-surface-0 p-3">
           <AvatarPreview3D skin={profile.avatarSkin} />
         </div>
       </section>

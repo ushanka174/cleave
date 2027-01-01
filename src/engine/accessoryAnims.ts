@@ -50,20 +50,7 @@ export function getEmoteSpec(id: AccessoryActionId): ActionSpec {
 }
 
 export function resolveAccessoryAction(hat?: string, back?: string): ActionSpec {
-  switch (back) {
-    case "katana":
-      return ACTION_SPECS.katana_slash;
-    case "shield":
-      return ACTION_SPECS.shield_guard;
-    case "wings":
-    case "darkwings":
-      return ACTION_SPECS.wing_flap;
-    case "jetpack":
-      return ACTION_SPECS.jetpack_boost;
-    case "cape":
-      return ACTION_SPECS.cape_flourish;
-  }
-
+  // Hat animations always take priority over back accessories
   switch (hat) {
     case "wizard":
       return ACTION_SPECS.cast_spell;
@@ -78,6 +65,20 @@ export function resolveAccessoryAction(hat?: string, back?: string): ActionSpec 
     case "bandana":
     case "horns":
       return ACTION_SPECS.tip_hat;
+  }
+
+  switch (back) {
+    case "katana":
+      return ACTION_SPECS.katana_slash;
+    case "shield":
+      return ACTION_SPECS.shield_guard;
+    case "wings":
+    case "darkwings":
+      return ACTION_SPECS.wing_flap;
+    case "jetpack":
+      return ACTION_SPECS.jetpack_boost;
+    case "cape":
+      return ACTION_SPECS.cape_flourish;
   }
 
   return ACTION_SPECS.wave;

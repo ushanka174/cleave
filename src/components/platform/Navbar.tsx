@@ -48,7 +48,11 @@ export function Navbar() {
     };
     loadMe();
     window.addEventListener("cleave:auth-changed", loadMe);
-    return () => window.removeEventListener("cleave:auth-changed", loadMe);
+    window.addEventListener("cleave:skin-changed", loadMe);
+    return () => {
+      window.removeEventListener("cleave:auth-changed", loadMe);
+      window.removeEventListener("cleave:skin-changed", loadMe);
+    };
   }, []);
 
   useEffect(() => {

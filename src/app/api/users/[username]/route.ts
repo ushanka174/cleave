@@ -39,14 +39,14 @@ export async function GET(
 
   const firstTry = await supabase
     .from("users")
-    .select("id, username, avatar_url, status, created_at, bio")
+    .select("id, username, avatar_url, status, created_at, skin, bio")
     .ilike("username", username)
     .maybeSingle();
 
   if (firstTry.error && firstTry.error.message.includes("bio")) {
     const fallback = await supabase
       .from("users")
-      .select("id, username, avatar_url, status, created_at")
+      .select("id, username, avatar_url, status, created_at, skin")
       .ilike("username", username)
       .maybeSingle();
     if (fallback.data) userRow = { ...fallback.data, bio: "" };
@@ -58,16 +58,11 @@ export async function GET(
     return NextResponse.json({ error: "Player not found" }, { status: 404 });
   }
 
-  // Try loading player's avatar skin if stored in avatar_skins or avatars table
-  let avatarSkin = FALLBACK_SKIN;
-  const skinTry = await supabase
-    .from("avatar_skins")
-    .select("skin")
-    .eq("user_id", userRow.id)
-    .maybeSingle();
-  if (skinTry.data?.skin && typeof skinTry.data.skin === "object") {
-    avatarSkin = { ...FALLBACK_SKIN, ...(skinTry.data.skin as Record<string, string>) };
-  }
+  // Read real saved avatar skin from users.skin (same column as /api/skin)
+  const avatarSkin =
+    userRow.skin && typeof userRow.skin === "object"
+      ? { ...FALLBACK_SKIN, ...(userRow.skin as Record<string, string>) }
+      : FALLBACK_SKIN;
 
   // Load published games by this player
   const { data: games } = await supabase
