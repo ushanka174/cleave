@@ -149,7 +149,7 @@ export function AvatarPreview3D({ skin }: { skin: AvatarSkin }) {
         onClick={() => triggerRef.current?.()}
         className="w-full rounded-md border border-surface-line bg-surface-2 px-3 py-2 text-xs font-semibold text-ink transition-colors hover:border-ink-mute hover:bg-surface-0"
       >
-        Play: {currentAction.label}
+        Play Wave
       </button>
       <p className="text-[11px] text-ink-mute">Drag to orbit · Scroll to zoom</p>
     </div>

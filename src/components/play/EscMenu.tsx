@@ -184,11 +184,10 @@ export function EscMenu({
                 <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-mute">
                   Quick Emotes
                 </h3>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-2">
                   {[
                     { id: "wave", label: "Wave", sub: "/wave" },
                     { id: "dance", label: "Dance", sub: "/dance" },
-                    { id: "action", label: "Action", sub: "/e" },
                   ].map((em) => (
                     <button
                       key={em.id}

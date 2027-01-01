@@ -28,7 +28,6 @@ const FALLBACK_SKIN: AvatarSkin = {
 const EMOTES = [
   { id: "wave", label: "Wave", cmd: "/wave" },
   { id: "dance", label: "Dance", cmd: "/dance" },
-  { id: "action", label: "Accessory Action", cmd: "/e" },
 ] as const;
 
 function PlayViewport() {
