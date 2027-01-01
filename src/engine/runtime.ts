@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { SceneData } from "@/types/scene";
 import { applyClearBlueSky } from "./skybox";
 import { loadSceneObjects } from "./sceneLoader";
-import { createOriginalRig } from "./originalRig";
+import { createEnhancedRig } from "./originalRigWrapper";
 import { createBlockRig, type AvatarSkin } from "./playerRig";
 import { attachControls } from "./controls";
 import {
@@ -90,12 +90,13 @@ interface RemotePlayer {
 
 function buildRig(skin: AvatarSkin, onError?: (msg: string) => void): RigHandle {
   try {
-    const orig = createOriginalRig(skin);
+    const enhanced = createEnhancedRig(skin);
     return {
-      root: orig.root,
+      root: enhanced.root,
+      triggerAction: () => enhanced.triggerAction(),
       updateAnimation: (dt, speed, grounded, vx, vz, vy, yaw) =>
-        orig.updateAnimation(dt, speed, grounded, vx, vz, vy, yaw),
-      dispose: () => orig.dispose(),
+        enhanced.updateAnimation(dt, speed, grounded, vx, vz, vy, yaw),
+      dispose: () => enhanced.dispose(),
     };
   } catch (err) {
     console.warn("Original rig failed, falling back to basic block rig:", err);

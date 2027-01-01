@@ -3,15 +3,18 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { createOriginalRig, type OriginalRigInstance } from "@/engine/originalRig";
+import { createEnhancedRig, type EnhancedRigInstance } from "@/engine/originalRigWrapper";
 import type { AvatarSkin } from "@/engine/playerRig";
+import { resolveAccessoryAction } from "@/engine/accessoryAnims";
 
 export function AvatarPreview3D({ skin }: { skin: AvatarSkin }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const skinRef = useRef<AvatarSkin>(skin);
+  const triggerRef = useRef<(() => void) | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   skinRef.current = skin;
+  const currentAction = resolveAccessoryAction(skin.hat, skin.back);
 
   useEffect(() => {
     const el = hostRef.current;
@@ -66,8 +69,10 @@ export function AvatarPreview3D({ skin }: { skin: AvatarSkin }) {
     const rigHolder = new THREE.Group();
     scene.add(rigHolder);
 
-    let rig: OriginalRigInstance = createOriginalRig(skinRef.current);
+    let rig: EnhancedRigInstance = createEnhancedRig(skinRef.current);
     rigHolder.add(rig.root);
+
+    triggerRef.current = () => rig.triggerAction();
 
     let isDragging = false;
     const onStart = () => { isDragging = true; };
@@ -100,11 +105,13 @@ export function AvatarPreview3D({ skin }: { skin: AvatarSkin }) {
     (el as HTMLDivElement & { __refreshRig?: () => void }).__refreshRig = () => {
       rigHolder.remove(rig.root);
       rig.dispose();
-      rig = createOriginalRig(skinRef.current);
+      rig = createEnhancedRig(skinRef.current);
       rigHolder.add(rig.root);
+      triggerRef.current = () => rig.triggerAction();
     };
 
     return () => {
+      triggerRef.current = null;
       cancelAnimationFrame(raf);
       ro.disconnect();
       controls.removeEventListener("start", onStart);
@@ -125,7 +132,7 @@ export function AvatarPreview3D({ skin }: { skin: AvatarSkin }) {
   }, [skin.head, skin.torso, skin.leftArm, skin.rightArm, skin.leftLeg, skin.rightLeg, skin.face, skin.hat, skin.back]);
 
   return (
-    <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-surface-line bg-surface-1 p-3">
+    <div className="flex flex-col items-center justify-center gap-2.5 rounded-lg border border-surface-line bg-surface-1 p-3">
       <div
         ref={hostRef}
         className="relative aspect-[3/4] w-full max-w-[280px] cursor-grab overflow-hidden rounded-md bg-gradient-to-b from-surface-2/80 to-surface-0 active:cursor-grabbing"
@@ -136,6 +143,13 @@ export function AvatarPreview3D({ skin }: { skin: AvatarSkin }) {
           </div>
         )}
       </div>
+      <button
+        type="button"
+        onClick={() => triggerRef.current?.()}
+        className="w-full rounded-md border border-surface-line bg-surface-2 px-3 py-2 text-xs font-semibold text-zinc-100 transition-colors hover:border-zinc-500 hover:bg-surface-0"
+      >
+        Play: {currentAction.label}
+      </button>
       <p className="text-[11px] text-zinc-400">Drag to orbit · Scroll to zoom</p>
     </div>
   );
