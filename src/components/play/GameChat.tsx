@@ -236,41 +236,60 @@ export function GameChat({
 
   return (
     <div
-      className="fixed left-3 top-14 z-30 flex w-[calc(100vw-1.5rem)] max-w-xs flex-col gap-1.5 sm:w-72"
+      className="fixed left-3 top-14 z-20 flex w-[calc(100vw-1.5rem)] max-w-xs flex-col sm:w-72"
       onPointerDown={(e) => e.stopPropagation()}
       onTouchStart={(e) => e.stopPropagation()}
     >
-      <div className="flex items-center gap-1.5">
+      {!open ? (
         <button
           type="button"
-          onClick={() => setOpen((v) => !v)}
-          className="inline-flex h-7 items-center gap-1.5 rounded-md border border-white/15 bg-surface-0/80 px-2.5 text-[11px] font-medium text-zinc-200 backdrop-blur-sm transition-colors hover:border-zinc-500 hover:text-white"
+          onClick={() => setOpen(true)}
+          title={connected ? "Connected — open chat (/)" : "Offline — open chat (/)"}
+          className="inline-flex h-8 w-fit items-center gap-2 rounded-md border border-white/20 bg-[#0f0f14]/88 px-3 text-xs font-medium text-zinc-100 backdrop-blur-md transition-colors hover:border-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <span
-            className={`h-1.5 w-1.5 rounded-full ${connected ? "bg-emerald-400" : "bg-zinc-500"}`}
+            className={`h-2 w-2 rounded-full ${connected ? "bg-emerald-400" : "bg-zinc-400"}`}
           />
-          {open ? "Hide chat" : "Chat"}
+          Chat
         </button>
-        {identity && (
-          <span className="rounded-md border border-white/10 bg-surface-0/70 px-2 py-1 font-mono text-[10px] text-zinc-400 backdrop-blur-sm">
-            {identity.username}
-          </span>
-        )}
-      </div>
+      ) : (
+        <div className="flex flex-col overflow-hidden rounded-lg border border-white/20 bg-[#0f0f14]/88 shadow-card backdrop-blur-md">
+          {/* Header with status dot + identity + inline Hide icon */}
+          <div className="flex items-center justify-between border-b border-white/10 px-2.5 py-1.5">
+            <div
+              className="flex min-w-0 items-center gap-1.5"
+              title={connected ? "Connected" : "Offline (local chat)"}
+            >
+              <span
+                className={`h-2 w-2 shrink-0 rounded-full ${connected ? "bg-emerald-400" : "bg-zinc-400"}`}
+              />
+              <span className="truncate font-mono text-[11px] font-medium text-zinc-100">
+                {identity?.username ?? "Player"}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              aria-label="Hide chat"
+              title="Hide chat"
+              className="flex h-5 w-5 items-center justify-center rounded text-sm text-zinc-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              ×
+            </button>
+          </div>
 
-      {open && (
-        <div className="flex flex-col overflow-hidden rounded-lg border border-white/15 bg-surface-0/80 backdrop-blur-md">
+          {/* Message history */}
           <div
             ref={listRef}
-            className="flex max-h-36 min-h-[4rem] flex-col gap-1 overflow-y-auto px-2.5 py-2 text-xs sm:max-h-44"
+            className="flex max-h-36 min-h-[3.5rem] flex-col gap-1 overflow-y-auto px-2.5 py-2 text-xs sm:max-h-44"
           >
             {messages.length === 0 ? (
-              <p className="text-[11px] text-zinc-500">
-                {connected ? "Press / to chat · /wave · /dance" : "Local chat (configure room worker or Supabase Realtime for live chat)"}
+              <p className="text-[11px] text-zinc-300">
+                {connected ? "Press / to chat · E for emotes" : "Local chat — press / to type"}
               </p>
             ) : (
               messages.map((m) => (
-                <p key={m.id} className="break-words leading-snug text-zinc-200">
+                <p key={m.id} className="break-words leading-snug text-zinc-100">
                   <span className="font-semibold text-white">{m.username}:</span>{" "}
                   <span>{m.text}</span>
                 </p>
@@ -278,7 +297,8 @@ export function GameChat({
             )}
           </div>
 
-          <form onSubmit={handleSubmit} className="flex border-t border-white/10">
+          {/* Active input row */}
+          <form onSubmit={handleSubmit} className="flex border-t border-white/15 bg-black/25 focus-within:border-accent/70">
             <input
               ref={inputRef}
               value={draft}
@@ -293,18 +313,19 @@ export function GameChat({
                 if (e.key === "Escape") inputRef.current?.blur();
               }}
               onKeyUp={(e) => e.stopPropagation()}
-              placeholder="Say something..."
+              placeholder="Say something... (/ to focus)"
               aria-label="Chat message"
-              className="h-9 min-w-0 flex-1 bg-transparent px-2.5 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none"
+              className="h-9 min-w-0 flex-1 bg-transparent px-2.5 text-xs text-white placeholder-zinc-400 focus:outline-none"
             />
-            <button
-              type="submit"
-              onMouseDown={(e) => e.preventDefault()}
-              disabled={!draft.trim()}
-              className="px-3 text-[11px] font-semibold text-zinc-200 hover:text-white disabled:opacity-35"
-            >
-              Send
-            </button>
+            {draft.trim() && (
+              <button
+                type="submit"
+                onMouseDown={(e) => e.preventDefault()}
+                className="px-3 text-[11px] font-semibold text-accent hover:text-accent-hover"
+              >
+                Send
+              </button>
+            )}
           </form>
         </div>
       )}
