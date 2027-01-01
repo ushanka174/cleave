@@ -9,25 +9,33 @@ interface Me {
   username: string;
 }
 
-const LINKS = [
+type SearchScope = "worlds" | "creators" | "friends";
+
+const MOBILE_LINKS = [
   { href: "/discover", label: "Discover" },
   { href: "/friends", label: "Friends" },
   { href: "/avatar", label: "Avatar" },
-  { href: "/studio/new", label: "Create" },
+  { href: "/studio/new", label: "Studio" },
 ];
 
 export function Navbar() {
   const router = useRouter();
   const pathname = usePathname();
   const [query, setQuery] = useState("");
+  const [scope, setScope] = useState<SearchScope>("worlds");
   const [me, setMe] = useState<Me | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
-    fetch("/api/me")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => setMe(d?.user ?? null))
-      .catch(() => setMe(null));
+    const loadMe = () => {
+      fetch("/api/me")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => setMe(d?.user ?? null))
+        .catch(() => setMe(null));
+    };
+    loadMe();
+    window.addEventListener("cleave:auth-changed", loadMe);
+    return () => window.removeEventListener("cleave:auth-changed", loadMe);
   }, []);
 
   useEffect(() => {
@@ -38,7 +46,15 @@ export function Navbar() {
     e.preventDefault();
     const q = query.trim();
     setMenuOpen(false);
-    router.push(q ? `/discover?q=${encodeURIComponent(q)}` : "/discover");
+    if (scope === "friends") {
+      router.push(q ? `/friends?q=${encodeURIComponent(q)}` : "/friends");
+      return;
+    }
+    const params = new URLSearchParams();
+    if (q) params.set("q", q);
+    if (scope !== "worlds") params.set("scope", scope);
+    const qs = params.toString();
+    router.push(qs ? `/discover?${qs}` : "/discover");
   };
 
   const handleLogout = async () => {
@@ -49,81 +65,92 @@ export function Navbar() {
     router.refresh();
   };
 
+  const placeholder =
+    scope === "worlds"
+      ? "Search worlds..."
+      : scope === "creators"
+        ? "Search creators..."
+        : "Search friends...";
+
   return (
-    <header className="sticky top-0 z-30 border-b border-surface-line bg-surface-0/90 backdrop-blur-md">
+    <header className="sticky top-0 z-30 border-b border-surface-line bg-surface-0/95 backdrop-blur-md">
       <div className="flex h-12 items-center justify-between gap-3 px-3 sm:px-4">
-        <div className="flex items-center gap-5">
-          <Link
-            href="/discover"
-            className="flex shrink-0 items-center gap-2 font-display text-sm font-semibold tracking-tight text-white"
+        <Link
+          href="/discover"
+          className="flex shrink-0 items-center gap-2 rounded-md font-display text-sm font-semibold tracking-tight text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/assets/cleave-logo.png"
+            alt="Cleave"
+            className="h-6 w-6 rounded-md border border-white/10"
+          />
+          <span>Cleave</span>
+        </Link>
+
+        {/* Scoped search bar (Logo + Search + User Avatar on desktop) */}
+        <form
+          onSubmit={handleSearch}
+          className="hidden max-w-md flex-1 items-center overflow-hidden rounded-md border border-surface-line bg-surface-1 transition-colors focus-within:border-accent/70 sm:flex"
+        >
+          <label htmlFor="global-search-scope" className="sr-only">
+            Search scope
+          </label>
+          <select
+            id="global-search-scope"
+            value={scope}
+            onChange={(e) => setScope(e.target.value as SearchScope)}
+            className="type-meta h-8 shrink-0 border-r border-surface-line bg-surface-2/60 px-2.5 text-zinc-200 focus:outline-none"
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/assets/cleave-logo.png"
-              alt="Cleave"
-              className="h-6 w-6 rounded-md border border-white/10"
-            />
-            <span>Cleave</span>
-          </Link>
-
-          <nav className="hidden items-center gap-0.5 md:flex">
-            {LINKS.map((link) => {
-              const active = pathname.startsWith(link.href);
-              return (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                    active
-                      ? "bg-surface-2 text-white"
-                      : "text-zinc-400 hover:bg-surface-2/70 hover:text-zinc-100"
-                  }`}
-                >
-                  {link.label}
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-
-        <form onSubmit={handleSearch} className="hidden max-w-xs flex-1 sm:block">
+            <option value="worlds">Worlds</option>
+            <option value="creators">Creators</option>
+            <option value="friends">Friends</option>
+          </select>
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search worlds..."
-            aria-label="Search worlds"
-            className="h-8 w-full rounded-md border border-surface-line bg-surface-1 px-3 text-xs text-zinc-100 placeholder-zinc-500 transition-colors focus:border-zinc-500"
+            placeholder={placeholder}
+            aria-label={placeholder}
+            className="type-meta h-8 w-full bg-transparent px-3 text-zinc-100 placeholder-zinc-400 focus:outline-none"
           />
         </form>
 
         <div className="flex items-center gap-2">
           {me ? (
-            <>
-              <span className="hidden text-xs font-medium text-zinc-300 sm:inline">
+            <div className="flex items-center gap-2">
+              <Link
+                href="/avatar"
+                title={me.username}
+                className="flex h-7 w-7 items-center justify-center rounded-full border border-surface-line bg-surface-2 font-mono text-[11px] font-semibold text-zinc-100 transition-colors hover:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                {me.username.slice(0, 2).toUpperCase()}
+              </Link>
+              <span className="type-meta hidden font-medium text-zinc-200 sm:inline">
                 {me.username}
               </span>
               <button
                 onClick={handleLogout}
-                className="hidden rounded-md border border-surface-line bg-surface-1 px-2.5 py-1 text-xs font-medium text-zinc-300 transition-colors hover:border-zinc-600 hover:text-white sm:inline-flex"
+                className="type-meta hidden rounded-md border border-surface-line bg-surface-1 px-2.5 py-1 font-medium text-zinc-300 transition-colors hover:border-zinc-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:inline-flex"
               >
                 Log out
               </button>
-            </>
+            </div>
           ) : (
             <Link
               href="/login"
-              className="rounded-md bg-zinc-100 px-3 py-1 text-xs font-semibold text-zinc-950 transition-colors hover:bg-white"
+              className="type-meta rounded-md bg-accent px-3 py-1 font-semibold text-zinc-950 transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               Log in
             </Link>
           )}
 
+          {/* Drawer toggle only below lg where left Sidebar is hidden */}
           <button
             type="button"
             onClick={() => setMenuOpen((v) => !v)}
-            aria-label="Toggle menu"
+            aria-label="Toggle navigation menu"
             aria-expanded={menuOpen}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-surface-line bg-surface-1 text-zinc-300 hover:text-white md:hidden"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-surface-line bg-surface-1 text-zinc-200 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent lg:hidden"
           >
             {menuOpen ? (
               <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -138,29 +165,39 @@ export function Navbar() {
         </div>
       </div>
 
-      {/* Mobile slide-down drawer */}
+      {/* Tablet/mobile slide-down drawer */}
       {menuOpen && (
-        <div className="space-y-3 border-t border-surface-line bg-surface-0 px-3 py-3 md:hidden">
-          <form onSubmit={handleSearch} className="sm:hidden">
+        <div className="space-y-3 border-t border-surface-line bg-surface-0 px-3 py-3 lg:hidden">
+          <form onSubmit={handleSearch} className="flex overflow-hidden rounded-md border border-surface-line bg-surface-1 sm:hidden">
+            <select
+              value={scope}
+              onChange={(e) => setScope(e.target.value as SearchScope)}
+              aria-label="Search scope"
+              className="type-meta h-9 border-r border-surface-line bg-surface-2/60 px-2 text-zinc-200 focus:outline-none"
+            >
+              <option value="worlds">Worlds</option>
+              <option value="creators">Creators</option>
+              <option value="friends">Friends</option>
+            </select>
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search worlds..."
-              aria-label="Search worlds"
-              className="h-9 w-full rounded-md border border-surface-line bg-surface-1 px-3 text-sm text-zinc-100 placeholder-zinc-500"
+              placeholder={placeholder}
+              aria-label={placeholder}
+              className="type-meta h-9 w-full bg-transparent px-3 text-zinc-100 placeholder-zinc-400 focus:outline-none"
             />
           </form>
 
           <div className="grid grid-cols-2 gap-1.5">
-            {LINKS.map((link) => {
+            {MOBILE_LINKS.map((link) => {
               const active = pathname.startsWith(link.href);
               return (
                 <Link
                   key={link.href}
                   href={link.href}
-                  className={`rounded-md border px-3 py-2 text-sm font-medium ${
+                  className={`type-meta rounded-md border px-3 py-2 font-medium ${
                     active
-                      ? "border-zinc-600 bg-surface-2 text-white"
+                      ? "border-accent/60 bg-surface-2 text-white"
                       : "border-surface-line bg-surface-1 text-zinc-300"
                   }`}
                 >
@@ -172,10 +209,10 @@ export function Navbar() {
 
           {me && (
             <div className="flex items-center justify-between border-t border-surface-line pt-2.5">
-              <span className="text-xs font-medium text-zinc-300">{me.username}</span>
+              <span className="type-meta font-medium text-zinc-200">{me.username}</span>
               <button
                 onClick={handleLogout}
-                className="rounded-md border border-surface-line bg-surface-1 px-2.5 py-1 text-xs text-zinc-300 hover:text-white"
+                className="type-meta rounded-md border border-surface-line bg-surface-1 px-2.5 py-1 text-zinc-300 hover:text-white"
               >
                 Log out
               </button>

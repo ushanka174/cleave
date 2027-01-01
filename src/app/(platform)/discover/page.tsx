@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { GameCard, type GameCardData } from "@/components/platform/GameCard";
+import { GameCard, formatRelativeTime, type GameCardData } from "@/components/platform/GameCard";
 import { WebglHero } from "@/components/platform/WebglHero";
 
 const PAGE_SIZE = 24;
@@ -12,15 +12,19 @@ function DiscoverContent() {
   const router = useRouter();
   const sp = useSearchParams();
   const query = (sp.get("q") ?? "").trim().toLowerCase();
+  const scope = sp.get("scope") === "creators" ? "creators" : "worlds";
+
   const [games, setGames] = useState<GameCardData[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
-  useEffect(() => {
+  const loadInitial = useCallback(() => {
     setLoading(true);
+    setError(null);
     setPage(1);
     fetch(`/api/games?page=1&limit=${PAGE_SIZE}`)
       .then(async (r) => {
@@ -33,6 +37,17 @@ function DiscoverContent() {
       })
       .catch(() => setError("Could not load published worlds."))
       .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    loadInitial();
+  }, [loadInitial]);
+
+  useEffect(() => {
+    fetch("/api/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setCurrentUserId(d?.user?.id ?? null))
+      .catch(() => setCurrentUserId(null));
   }, []);
 
   const loadMore = async () => {
@@ -56,13 +71,29 @@ function DiscoverContent() {
     }
   };
 
+  const handleDeleted = (id: string) => {
+    setGames((prev) => prev.filter((g) => g.id !== id));
+    setTotal((prev) => Math.max(0, prev - 1));
+  };
+
   const filtered = query
-    ? games.filter((g) => g.title.toLowerCase().includes(query))
+    ? games.filter((g) =>
+        scope === "creators"
+          ? g.owner.username.toLowerCase().includes(query)
+          : g.title.toLowerCase().includes(query)
+      )
     : games;
+
+  const latestEditedLabel = formatRelativeTime(games[0]?.updatedAt);
 
   return (
     <div className="grid grid-cols-12 gap-5">
-      {!query && <WebglHero publishedCount={total || games.length} />}
+      {!query && (
+        <WebglHero
+          publishedCount={total || games.length}
+          lastEditedLabel={latestEditedLabel}
+        />
+      )}
 
       <div
         id="worlds-grid"
@@ -70,7 +101,9 @@ function DiscoverContent() {
       >
         <div>
           <h2 className="type-body font-semibold text-white">
-            {query ? `Results for "${query}"` : "Published worlds"}
+            {query
+              ? `${scope === "creators" ? "Creators" : "Worlds"} matching "${query}"`
+              : "Published worlds"}
           </h2>
           <p className="type-meta mt-0.5 text-zinc-400">
             {loading
@@ -92,9 +125,16 @@ function DiscoverContent() {
       </div>
 
       {error ? (
-        <p className="type-body col-span-12 rounded-xl border border-surface-line bg-surface-1 p-4 text-zinc-200">
-          {error}
-        </p>
+        <div className="col-span-12 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-surface-line bg-surface-1 p-4">
+          <p className="type-body text-zinc-200">{error}</p>
+          <button
+            type="button"
+            onClick={loadInitial}
+            className="type-meta rounded-md border border-surface-line bg-surface-2 px-3.5 py-1.5 font-medium text-zinc-100 hover:border-zinc-500"
+          >
+            Retry
+          </button>
+        </div>
       ) : loading ? (
         Array.from({ length: 8 }).map((_, i) => (
           <div
@@ -109,26 +149,31 @@ function DiscoverContent() {
           </div>
         ))
       ) : filtered.length === 0 ? (
-        <div className="col-span-12 rounded-xl border border-dashed border-surface-line p-12 text-center">
+        <div className="col-span-12 rounded-xl border border-dashed border-surface-line bg-surface-1 p-10 text-center">
           {query ? (
             <>
-              <p className="type-body text-zinc-300">No loaded worlds match &ldquo;{query}&rdquo;.</p>
+              <p className="type-body text-zinc-200">
+                No loaded {scope === "creators" ? "creators" : "worlds"} match &ldquo;{query}&rdquo;.
+              </p>
               <button
                 type="button"
                 onClick={() => router.push("/discover")}
-                className="type-meta mt-4 rounded-lg border border-surface-line bg-surface-1 px-4 py-2 text-zinc-100 hover:border-zinc-500"
+                className="type-meta mt-4 rounded-lg border border-surface-line bg-surface-2 px-4 py-2 text-zinc-100 hover:border-zinc-500"
               >
                 Clear search
               </button>
             </>
           ) : (
             <>
-              <p className="type-body text-zinc-300">No published worlds yet.</p>
+              <p className="type-body font-semibold text-white">Create your first world</p>
+              <p className="type-meta mt-1 text-zinc-400">
+                Start from a baseplate in Studio and publish it here for others to play.
+              </p>
               <Link
                 href="/studio/new"
-                className="type-meta mt-3 inline-block text-accent hover:underline"
+                className="type-meta mt-4 inline-block rounded-lg bg-accent px-4 py-2 font-semibold text-zinc-950 hover:bg-accent-hover"
               >
-                Build the first world in Studio
+                Open Studio
               </Link>
             </>
           )}
@@ -136,7 +181,12 @@ function DiscoverContent() {
       ) : (
         <>
           {filtered.map((game) => (
-            <GameCard key={game.id} game={game} />
+            <GameCard
+              key={game.id}
+              game={game}
+              currentUserId={currentUserId}
+              onDeleted={handleDeleted}
+            />
           ))}
           {games.length < total && (
             <div className="col-span-12 flex justify-center pt-2">
