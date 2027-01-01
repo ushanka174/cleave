@@ -77,16 +77,25 @@ export async function clonePlayerRigGlb(
     }
   });
 
-  const body = clone.children[0];
-  const upperBody = body?.children[0];
-  const torso = upperBody?.children[0];
-  const head = upperBody?.children[2];
-  const leftArm = upperBody?.children[3];
-  const rightArm = upperBody?.children[4];
-  const leftLeg = body?.children[1];
-  const rightLeg = body?.children[2];
+  const body = clone.getObjectByName("bodyPivot") ?? clone.children[0];
+  const upperBody = clone.getObjectByName("torso") ?? body?.children[0];
+  const torso = clone.getObjectByName("torsoMesh") ?? upperBody?.children[0];
+  const head = clone.getObjectByName("head") ?? upperBody?.children[2];
+  const leftArm = clone.getObjectByName("leftArm") ?? upperBody?.children[3];
+  const rightArm = clone.getObjectByName("rightArm") ?? upperBody?.children[4];
+  const leftLeg = clone.getObjectByName("leftLeg") ?? body?.children[1];
+  const rightLeg = clone.getObjectByName("rightLeg") ?? body?.children[2];
 
-  const baseBodyY = body?.position.y ?? 0;
+  // Guarantee exact joint offsets matching the procedural Cleave rig
+  if (body) body.position.set(0, 2, 0);
+  if (upperBody) upperBody.position.set(0, 1, 0);
+  if (head) head.position.set(0, 1, 0);
+  if (leftArm) leftArm.position.set(1.5, 0.5, 0);
+  if (rightArm) rightArm.position.set(-1.5, 0.5, 0);
+  if (leftLeg) leftLeg.position.set(0.5, 0, 0);
+  if (rightLeg) rightLeg.position.set(-0.5, 0, 0);
+
+  const baseBodyY = 2;
 
   setMeshColor(torso, skin.torso);
   setMeshColor(head, skin.head);
