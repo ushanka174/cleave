@@ -195,7 +195,7 @@ export function PlayerHud({ gameId, inline = false }: { gameId: string; inline?:
         onClick={() => setExpanded((v) => !v)}
         aria-expanded={expanded}
         aria-label={connected ? "Connected — open player list" : "Offline — open player list"}
-        className="inline-flex h-8 items-center gap-2 rounded-md border border-white/20 bg-[#0f0f14]/88 px-2.5 text-xs font-medium text-zinc-100 backdrop-blur-md transition-colors hover:border-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className="inline-flex h-8 items-center gap-2 rounded-md border border-white/20 bg-[#0f0f14]/85 px-2.5 text-xs font-medium text-zinc-100 backdrop-blur-md transition-colors hover:border-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         <span className="relative flex h-2 w-2">
           {connected && (
@@ -211,7 +211,7 @@ export function PlayerHud({ gameId, inline = false }: { gameId: string; inline?:
       </button>
 
       {expanded && (
-        <div className="absolute right-0 top-10 w-[calc(100vw-1.5rem)] max-w-xs overflow-hidden rounded-lg border border-white/20 bg-[#0f0f14]/92 shadow-card backdrop-blur-md sm:w-72">
+        <div className="absolute right-0 top-10 w-[calc(100vw-1.5rem)] max-w-xs overflow-hidden rounded-lg border border-white/20 bg-[#0f0f14]/95 shadow-card backdrop-blur-md sm:w-72">
           <div className="flex items-center justify-between border-b border-white/10 px-3 py-2">
             <div>
               <h2 className="text-xs font-semibold text-white">Players ({players.length || 1})</h2>

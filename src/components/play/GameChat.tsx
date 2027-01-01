@@ -64,6 +64,9 @@ export function GameChat({
   };
 
   useEffect(() => {
+    if (typeof window !== "undefined" && window.innerWidth < 640) {
+      setOpen(false);
+    }
     const fallbackGuest = getOrCreateGuestIdentity();
     identityRef.current = fallbackGuest;
     setIdentity(fallbackGuest);
@@ -245,7 +248,7 @@ export function GameChat({
           type="button"
           onClick={() => setOpen(true)}
           title={connected ? "Connected — open chat (/)" : "Offline — open chat (/)"}
-          className="inline-flex h-8 w-fit items-center gap-2 rounded-md border border-white/20 bg-[#0f0f14]/88 px-3 text-xs font-medium text-zinc-100 backdrop-blur-md transition-colors hover:border-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="inline-flex h-8 w-fit items-center gap-2 rounded-md border border-white/20 bg-[#0f0f14]/85 px-3 text-xs font-medium text-zinc-100 backdrop-blur-md transition-colors hover:border-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <span
             className={`h-2 w-2 rounded-full ${connected ? "bg-emerald-400" : "bg-zinc-400"}`}
@@ -253,7 +256,7 @@ export function GameChat({
           Chat
         </button>
       ) : (
-        <div className="flex flex-col overflow-hidden rounded-lg border border-white/20 bg-[#0f0f14]/88 shadow-card backdrop-blur-md">
+        <div className="flex flex-col overflow-hidden rounded-lg border border-white/20 bg-[#0f0f14]/85 shadow-card backdrop-blur-md">
           {/* Header with status dot + identity + inline Hide icon */}
           <div className="flex items-center justify-between border-b border-white/10 px-2.5 py-1.5">
             <div

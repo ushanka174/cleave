@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { StatusDot, type PresenceStatus } from "./StatusBadge";
+import { AvatarHeadIcon } from "./AvatarHeadIcon";
 
 interface FriendItem {
   id: string;
@@ -126,14 +127,16 @@ export function FriendsSidebar() {
               key={f.id}
               className="flex items-center gap-2.5 rounded-md p-1.5 transition-colors hover:bg-surface-1"
             >
-              <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-surface-line bg-surface-2 font-mono text-[11px] font-semibold text-zinc-100">
-                {f.username.slice(0, 2).toUpperCase()}
-                <span className="absolute -bottom-0.5 -right-0.5">
-                  <StatusDot status={f.status} />
-                </span>
-              </div>
+              <Link href={`/users/${encodeURIComponent(f.username)}`} className="shrink-0">
+                <AvatarHeadIcon username={f.username} size="sm" online={f.status !== "OFFLINE"} />
+              </Link>
               <div className="min-w-0 flex-1">
-                <p className="type-meta truncate font-medium text-zinc-100">{f.username}</p>
+                <Link
+                  href={`/users/${encodeURIComponent(f.username)}`}
+                  className="type-meta block truncate font-medium text-zinc-100 hover:text-accent"
+                >
+                  {f.username}
+                </Link>
                 <p className="type-meta truncate text-zinc-400">
                   {f.status === "IN_GAME" && f.currentGame
                     ? f.currentGame.title

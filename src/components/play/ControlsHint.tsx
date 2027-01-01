@@ -17,7 +17,7 @@ export function ControlsHint() {
     <div
       role="status"
       aria-label="Keyboard controls"
-      className="fixed bottom-4 left-1/2 z-20 hidden -translate-x-1/2 items-center gap-2 rounded-full border border-white/20 bg-[#0f0f14]/88 px-4 py-1.5 font-mono text-[11px] text-zinc-100 shadow-card backdrop-blur-md sm:flex"
+      className="fixed bottom-4 left-1/2 z-20 hidden -translate-x-1/2 items-center gap-2 rounded-full border border-white/20 bg-[#0f0f14]/85 px-4 py-1.5 font-mono text-[11px] text-zinc-100 shadow-card backdrop-blur-md sm:flex"
     >
       <span>WASD move</span>
       <span className="text-zinc-500">·</span>

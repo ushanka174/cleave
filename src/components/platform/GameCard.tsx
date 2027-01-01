@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 
 export interface GameCardData {
   id: string;
@@ -34,6 +35,7 @@ interface GameCardProps {
 }
 
 export function GameCard({ game, currentUserId, onDeleted }: GameCardProps) {
+  const router = useRouter();
   const activeCount = game._count?.sessions ?? 0;
   const relativeTime = formatRelativeTime(game.updatedAt);
   const isOwner = Boolean(currentUserId && game.owner.id && currentUserId === game.owner.id);
@@ -102,7 +104,17 @@ export function GameCard({ game, currentUserId, onDeleted }: GameCardProps) {
               {game.title}
             </h3>
           </div>
-          <p className="type-meta mt-0.5 truncate text-zinc-300">{game.owner.username}</p>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              router.push(`/users/${encodeURIComponent(game.owner.username)}`);
+            }}
+            className="type-meta mt-0.5 block max-w-full truncate text-left text-zinc-300 hover:text-accent hover:underline"
+          >
+            {game.owner.username}
+          </button>
           <p className="type-meta mt-1.5 truncate text-zinc-400">
             {relativeTime ? `Updated ${relativeTime}` : "Published"} · {activeCount}{" "}
             {activeCount === 1 ? "session" : "sessions"}

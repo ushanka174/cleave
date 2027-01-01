@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { AvatarHeadIcon } from "@/components/platform/AvatarHeadIcon";
+import type { AvatarSkin } from "@/engine/playerRig";
 
 interface Me {
   id: string;
@@ -24,13 +26,24 @@ export function Navbar() {
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<SearchScope>("worlds");
   const [me, setMe] = useState<Me | null>(null);
+  const [mySkin, setMySkin] = useState<Partial<AvatarSkin> | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     const loadMe = () => {
       fetch("/api/me")
         .then((r) => (r.ok ? r.json() : null))
-        .then((d) => setMe(d?.user ?? null))
+        .then((d) => {
+          setMe(d?.user ?? null);
+          if (d?.user) {
+            fetch("/api/skin")
+              .then((sr) => (sr.ok ? sr.json() : null))
+              .then((sd) => setMySkin(sd?.skin ?? null))
+              .catch(() => {});
+          } else {
+            setMySkin(null);
+          }
+        })
         .catch(() => setMe(null));
     };
     loadMe();
@@ -119,15 +132,15 @@ export function Navbar() {
           {me ? (
             <div className="flex items-center gap-2">
               <Link
-                href="/avatar"
-                title={me.username}
-                className="flex h-7 w-7 items-center justify-center rounded-full border border-surface-line bg-surface-2 font-mono text-[11px] font-semibold text-zinc-100 transition-colors hover:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                href={`/users/${encodeURIComponent(me.username)}`}
+                title={`View ${me.username}'s profile`}
+                className="flex items-center gap-2 rounded-full border border-surface-line bg-surface-1 py-0.5 pl-0.5 pr-2.5 transition-colors hover:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
-                {me.username.slice(0, 2).toUpperCase()}
+                <AvatarHeadIcon username={me.username} skin={mySkin} size="xs" online />
+                <span className="type-meta hidden font-medium text-zinc-100 sm:inline">
+                  {me.username}
+                </span>
               </Link>
-              <span className="type-meta hidden font-medium text-zinc-200 sm:inline">
-                {me.username}
-              </span>
               <button
                 onClick={handleLogout}
                 className="type-meta hidden rounded-md border border-surface-line bg-surface-1 px-2.5 py-1 font-medium text-zinc-300 transition-colors hover:border-zinc-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:inline-flex"

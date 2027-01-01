@@ -7,6 +7,7 @@ import { GameCanvas } from "@/components/play/GameCanvas";
 import { GameChat } from "@/components/play/GameChat";
 import { PlayerHud } from "@/components/play/PlayerHud";
 import { ControlsHint } from "@/components/play/ControlsHint";
+import { EscMenu } from "@/components/play/EscMenu";
 import { DEFAULT_BASEPLATE_SCENE } from "@/lib/default-scene";
 import { getOrCreateGuestIdentity, type PlayerIdentity } from "@/lib/guest";
 import type { SceneData } from "@/types/scene";
@@ -137,7 +138,7 @@ function PlayViewport() {
           onClick={() => setMenuOpen((v) => !v)}
           aria-label="Open menu (Esc)"
           title="Menu (Esc)"
-          className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-md border border-white/20 bg-[#0f0f14]/88 backdrop-blur-md transition-colors hover:border-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-md border border-white/20 bg-[#0f0f14]/85 backdrop-blur-md transition-colors hover:border-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/assets/cleave-logo.png" alt="Cleave" className="h-6 w-6" />
@@ -171,7 +172,7 @@ function PlayViewport() {
       {/* Center-screen contextual interaction prompt */}
       {interactPrompt && (
         <div className="pointer-events-none fixed left-1/2 top-[58%] z-20 -translate-x-1/2 -translate-y-1/2">
-          <div className="flex items-center gap-2 rounded-lg border border-white/25 bg-[#0f0f14]/88 px-3.5 py-2 text-xs font-medium text-white shadow-card backdrop-blur-md">
+          <div className="flex items-center gap-2 rounded-lg border border-white/25 bg-[#0f0f14]/85 px-3.5 py-2 text-xs font-medium text-white shadow-card backdrop-blur-md">
             <kbd className="rounded border border-white/30 bg-white/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-accent">
               E
             </kbd>
@@ -183,7 +184,7 @@ function PlayViewport() {
       {/* Emote quick menu (opened via E key) */}
       {emoteMenuOpen && (
         <div
-          className="fixed bottom-16 left-1/2 z-30 w-56 -translate-x-1/2 overflow-hidden rounded-xl border border-white/20 bg-[#0f0f14]/92 p-2 shadow-card backdrop-blur-md"
+          className="fixed bottom-16 left-1/2 z-30 w-56 -translate-x-1/2 overflow-hidden rounded-xl border border-white/20 bg-[#0f0f14]/95 p-2 shadow-card backdrop-blur-md"
           onPointerDown={(e) => e.stopPropagation()}
         >
           <div className="mb-1.5 flex items-center justify-between px-2 py-0.5">
@@ -218,48 +219,22 @@ function PlayViewport() {
       {/* Bottom controls hint */}
       <ControlsHint />
 
-      {/* Escape / Pause Menu */}
-      {menuOpen && (
-        <div
-          onClick={() => setMenuOpen(false)}
-          className="fixed inset-0 z-40 flex items-center justify-center bg-black/60 backdrop-blur-sm"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-80 rounded-xl border border-surface-line bg-surface-1 p-5 shadow-card"
-          >
-            <h2 className="font-display text-base font-bold text-white">{worldTitle}</h2>
-            <p className="mt-1 font-mono text-[11px] text-zinc-300">
-              WASD Move · Space Jump · Shift Sprint · E Emotes · / Chat · Esc Menu
-            </p>
-            <div className="mt-4 space-y-2">
-              <button
-                type="button"
-                onClick={() => setMenuOpen(false)}
-                className="h-9 w-full rounded-md bg-accent text-sm font-semibold text-zinc-950 hover:bg-accent-hover"
-              >
-                Resume
-              </button>
-              <Link
-                href="/avatar"
-                className="flex h-9 w-full items-center justify-center rounded-md border border-surface-line bg-surface-2 text-sm font-medium text-zinc-100 hover:text-white"
-              >
-                Avatar
-              </Link>
-              <button
-                type="button"
-                onClick={() => {
-                  setMenuOpen(false);
-                  setLeaveConfirmOpen(true);
-                }}
-                className="flex h-9 w-full items-center justify-center rounded-md border border-surface-line text-sm font-medium text-zinc-300 hover:border-red-500/50 hover:text-red-300"
-              >
-                Leave World
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Full Tabbed In-Game Esc Menu */}
+      <EscMenu
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        onLeave={() => {
+          setMenuOpen(false);
+          setLeaveConfirmOpen(true);
+        }}
+        worldId={id}
+        worldTitle={worldTitle}
+        worldAuthor={worldAuthor}
+        localUsername={localIdentity?.username ?? "Player"}
+        localSkin={skin}
+        players={localIdentity ? [{ id: localIdentity.id, username: localIdentity.username, isGuest: localIdentity.isGuest }] : []}
+        onTriggerEmote={triggerEmote}
+      />
 
       {/* Accidental exit confirmation dialog */}
       {leaveConfirmOpen && (
