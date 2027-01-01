@@ -195,7 +195,7 @@ export function PlayerHud({ gameId, inline = false }: { gameId: string; inline?:
         onClick={() => setExpanded((v) => !v)}
         aria-expanded={expanded}
         aria-label={connected ? "Connected — open player list" : "Offline — open player list"}
-        className="inline-flex h-8 items-center gap-2 rounded-md border border-white/20 bg-[#0f0f14]/85 px-2.5 text-xs font-medium text-zinc-100 backdrop-blur-md transition-colors hover:border-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className="inline-flex h-8 items-center gap-2 rounded-md border border-white/20 bg-[#2b2622]/85 px-2.5 text-xs font-medium text-ink  transition-colors hover:border-ink-mute focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         <span className="relative flex h-2 w-2">
           {connected && (
@@ -203,7 +203,7 @@ export function PlayerHud({ gameId, inline = false }: { gameId: string; inline?:
           )}
           <span
             className={`relative inline-flex h-2 w-2 rounded-full ${
-              connected ? "bg-emerald-400" : "bg-zinc-500"
+              connected ? "bg-emerald-400" : "bg-ink-mute"
             }`}
           />
         </span>
@@ -211,18 +211,18 @@ export function PlayerHud({ gameId, inline = false }: { gameId: string; inline?:
       </button>
 
       {expanded && (
-        <div className="absolute right-0 top-10 w-[calc(100vw-1.5rem)] max-w-xs overflow-hidden rounded-lg border border-white/20 bg-[#0f0f14]/95 shadow-card backdrop-blur-md sm:w-72">
+        <div className="absolute right-0 top-10 w-[calc(100vw-1.5rem)] max-w-xs overflow-hidden rounded-[3px] border border-white/20 bg-[#2b2622]/95   sm:w-72">
           <div className="flex items-center justify-between border-b border-white/10 px-3 py-2">
             <div>
-              <h2 className="text-xs font-semibold text-white">Players ({players.length || 1})</h2>
-              <p className="text-[10px] text-zinc-400">
+              <h2 className="text-xs font-semibold text-ink">Players ({players.length || 1})</h2>
+              <p className="text-[10px] text-ink-mute">
                 {connected ? "Connected live" : "Offline (local view)"}
               </p>
             </div>
             <button
               type="button"
               onClick={() => setExpanded(false)}
-              className="rounded px-1.5 py-0.5 text-xs text-zinc-400 hover:bg-surface-2 hover:text-white"
+              className="rounded px-1.5 py-0.5 text-xs text-ink-mute hover:bg-surface-2 hover:text-ink"
             >
               ×
             </button>
@@ -234,21 +234,21 @@ export function PlayerHud({ gameId, inline = false }: { gameId: string; inline?:
               const status = actionStatus[p.id];
               return (
                 <li key={p.id} className="flex items-center gap-2.5 px-3 py-2">
-                  <div className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-surface-line bg-surface-2 font-mono text-[10px] font-semibold text-zinc-200">
+                  <div className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-surface-line bg-surface-2 font-mono text-[10px] font-semibold text-ink-strong">
                     {p.username.slice(0, 2).toUpperCase()}
                     <span
                       className={`absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full ring-2 ring-surface-0 ${
-                        connected ? "bg-emerald-400" : "bg-zinc-500"
+                        connected ? "bg-emerald-400" : "bg-ink-mute"
                       }`}
                     />
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-medium text-zinc-100">
+                    <p className="truncate text-xs font-medium text-ink">
                       {p.username}
-                      {isSelf && <span className="ml-1 text-[10px] text-zinc-400">(you)</span>}
+                      {isSelf && <span className="ml-1 text-[10px] text-ink-mute">(you)</span>}
                     </p>
-                    <p className="text-[10px] text-zinc-400">
+                    <p className="text-[10px] text-ink-mute">
                       {p.isGuest ? "Guest" : "Member"}
                     </p>
                   </div>
@@ -256,20 +256,20 @@ export function PlayerHud({ gameId, inline = false }: { gameId: string; inline?:
                   {!isSelf && !p.isGuest && (
                     <div className="flex shrink-0 items-center gap-1">
                       {status ? (
-                        <span className="font-mono text-[10px] text-zinc-400">{status}</span>
+                        <span className="font-mono text-[10px] text-ink-mute">{status}</span>
                       ) : (
                         <>
                           <button
                             type="button"
                             onClick={() => sendFriendRequest(p.id)}
-                            className="rounded bg-zinc-100 px-2 py-1 text-[10px] font-semibold text-zinc-950 hover:bg-white"
+                            className="rounded bg-ink px-2 py-1 text-[10px] font-semibold text-[#2b2622] hover:bg-white"
                           >
                             Add
                           </button>
                           <button
                             type="button"
                             onClick={() => blockPlayer(p.id)}
-                            className="rounded border border-white/15 px-1.5 py-1 text-[10px] text-zinc-400 hover:border-red-500/40 hover:text-red-300"
+                            className="rounded border border-white/15 px-1.5 py-1 text-[10px] text-ink-mute hover:border-red-500/40 hover:text-red-300"
                           >
                             Block
                           </button>

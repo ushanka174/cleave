@@ -100,12 +100,12 @@ function DiscoverContent() {
         className="col-span-12 flex flex-wrap items-end justify-between gap-4 border-b border-surface-line pb-3 pt-2"
       >
         <div>
-          <h2 className="type-body font-semibold text-white">
+          <h2 className="type-body font-semibold text-ink">
             {query
               ? `${scope === "creators" ? "Creators" : "Worlds"} matching "${query}"`
               : "Published worlds"}
           </h2>
-          <p className="type-meta mt-0.5 text-zinc-400">
+          <p className="type-meta mt-0.5 text-ink-mute">
             {loading
               ? "Loading..."
               : query
@@ -117,7 +117,7 @@ function DiscoverContent() {
           <button
             type="button"
             onClick={() => router.push("/discover")}
-            className="type-meta rounded-md border border-surface-line bg-surface-1 px-3 py-1.5 text-zinc-200 hover:border-zinc-500 hover:text-white"
+            className="type-meta rounded-md border border-surface-line bg-surface-1 px-3 py-1.5 text-ink-strong hover:border-ink-mute hover:text-ink"
           >
             Clear search
           </button>
@@ -125,12 +125,12 @@ function DiscoverContent() {
       </div>
 
       {error ? (
-        <div className="col-span-12 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-surface-line bg-surface-1 p-4">
-          <p className="type-body text-zinc-200">{error}</p>
+        <div className="col-span-12 flex flex-wrap items-center justify-between gap-3 rounded-[4px] border border-surface-line bg-surface-1 p-4">
+          <p className="type-body text-ink-strong">{error}</p>
           <button
             type="button"
             onClick={loadInitial}
-            className="type-meta rounded-md border border-surface-line bg-surface-2 px-3.5 py-1.5 font-medium text-zinc-100 hover:border-zinc-500"
+            className="type-meta rounded-md border border-surface-line bg-surface-2 px-3.5 py-1.5 font-medium text-ink hover:border-ink-mute"
           >
             Retry
           </button>
@@ -139,7 +139,7 @@ function DiscoverContent() {
         Array.from({ length: 8 }).map((_, i) => (
           <div
             key={i}
-            className="col-span-12 overflow-hidden rounded-xl border border-surface-line bg-surface-1 sm:col-span-6 lg:col-span-4 xl:col-span-3"
+            className="col-span-12 overflow-hidden rounded-[4px] border border-surface-line bg-surface-1 sm:col-span-6 lg:col-span-4 xl:col-span-3"
           >
             <div className="aspect-video w-full animate-pulse bg-surface-2" />
             <div className="space-y-2 p-3.5">
@@ -149,29 +149,29 @@ function DiscoverContent() {
           </div>
         ))
       ) : filtered.length === 0 ? (
-        <div className="col-span-12 rounded-xl border border-dashed border-surface-line bg-surface-1 p-10 text-center">
+        <div className="col-span-12 rounded-[4px] border border-dashed border-surface-line bg-surface-1 p-10 text-center">
           {query ? (
             <>
-              <p className="type-body text-zinc-200">
+              <p className="type-body text-ink-strong">
                 No loaded {scope === "creators" ? "creators" : "worlds"} match &ldquo;{query}&rdquo;.
               </p>
               <button
                 type="button"
                 onClick={() => router.push("/discover")}
-                className="type-meta mt-4 rounded-lg border border-surface-line bg-surface-2 px-4 py-2 text-zinc-100 hover:border-zinc-500"
+                className="type-meta mt-4 rounded-[3px] border border-surface-line bg-surface-2 px-4 py-2 text-ink hover:border-ink-mute"
               >
                 Clear search
               </button>
             </>
           ) : (
             <>
-              <p className="type-body font-semibold text-white">Create your first world</p>
-              <p className="type-meta mt-1 text-zinc-400">
+              <p className="type-body font-semibold text-ink">Create your first world</p>
+              <p className="type-meta mt-1 text-ink-mute">
                 Start from a baseplate in Studio and publish it here for others to play.
               </p>
               <Link
                 href="/studio/new"
-                className="type-meta mt-4 inline-block rounded-lg bg-accent px-4 py-2 font-semibold text-zinc-950 hover:bg-accent-hover"
+                className="type-meta mt-4 inline-block rounded-[3px] bg-accent px-4 py-2 font-semibold text-[#2b2622] hover:bg-accent-hover"
               >
                 Open Studio
               </Link>
@@ -194,7 +194,7 @@ function DiscoverContent() {
                 type="button"
                 onClick={loadMore}
                 disabled={loadingMore}
-                className="type-meta rounded-lg border border-surface-line bg-surface-1 px-5 py-2.5 text-zinc-200 hover:border-zinc-500 hover:text-white disabled:opacity-50"
+                className="type-meta rounded-[3px] border border-surface-line bg-surface-1 px-5 py-2.5 text-ink-strong hover:border-ink-mute hover:text-ink disabled:opacity-50"
               >
                 {loadingMore ? "Loading..." : `Load more (${total - games.length} left)`}
               </button>
@@ -208,7 +208,7 @@ function DiscoverContent() {
 
 export default function DiscoverPage() {
   return (
-    <Suspense fallback={<div className="type-meta text-zinc-400">Loading...</div>}>
+    <Suspense fallback={<div className="type-meta text-ink-mute">Loading...</div>}>
       <DiscoverContent />
     </Suspense>
   );

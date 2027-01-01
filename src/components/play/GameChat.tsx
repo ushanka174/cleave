@@ -248,15 +248,15 @@ export function GameChat({
           type="button"
           onClick={() => setOpen(true)}
           title={connected ? "Connected — open chat (/)" : "Offline — open chat (/)"}
-          className="inline-flex h-8 w-fit items-center gap-2 rounded-md border border-white/20 bg-[#0f0f14]/85 px-3 text-xs font-medium text-zinc-100 backdrop-blur-md transition-colors hover:border-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="inline-flex h-8 w-fit items-center gap-2 rounded-md border border-white/20 bg-[#2b2622]/85 px-3 text-xs font-medium text-ink  transition-colors hover:border-ink-mute focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <span
-            className={`h-2 w-2 rounded-full ${connected ? "bg-emerald-400" : "bg-zinc-400"}`}
+            className={`h-2 w-2 rounded-full ${connected ? "bg-emerald-400" : "bg-ink-mute"}`}
           />
           Chat
         </button>
       ) : (
-        <div className="flex flex-col overflow-hidden rounded-lg border border-white/20 bg-[#0f0f14]/85 shadow-card backdrop-blur-md">
+        <div className="flex flex-col overflow-hidden rounded-[3px] border border-white/20 bg-[#2b2622]/85  ">
           {/* Header with status dot + identity + inline Hide icon */}
           <div className="flex items-center justify-between border-b border-white/10 px-2.5 py-1.5">
             <div
@@ -264,9 +264,9 @@ export function GameChat({
               title={connected ? "Connected" : "Offline (local chat)"}
             >
               <span
-                className={`h-2 w-2 shrink-0 rounded-full ${connected ? "bg-emerald-400" : "bg-zinc-400"}`}
+                className={`h-2 w-2 shrink-0 rounded-full ${connected ? "bg-emerald-400" : "bg-ink-mute"}`}
               />
-              <span className="truncate font-mono text-[11px] font-medium text-zinc-100">
+              <span className="truncate font-mono text-[11px] font-medium text-ink">
                 {identity?.username ?? "Player"}
               </span>
             </div>
@@ -275,7 +275,7 @@ export function GameChat({
               onClick={() => setOpen(false)}
               aria-label="Hide chat"
               title="Hide chat"
-              className="flex h-5 w-5 items-center justify-center rounded text-sm text-zinc-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="flex h-5 w-5 items-center justify-center rounded text-sm text-ink-body transition-colors hover:bg-white/10 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               ×
             </button>
@@ -287,13 +287,13 @@ export function GameChat({
             className="flex max-h-36 min-h-[3.5rem] flex-col gap-1 overflow-y-auto px-2.5 py-2 text-xs sm:max-h-44"
           >
             {messages.length === 0 ? (
-              <p className="text-[11px] text-zinc-300">
+              <p className="text-[11px] text-ink-body">
                 {connected ? "Press / to chat · E for emotes" : "Local chat — press / to type"}
               </p>
             ) : (
               messages.map((m) => (
-                <p key={m.id} className="break-words leading-snug text-zinc-100">
-                  <span className="font-semibold text-white">{m.username}:</span>{" "}
+                <p key={m.id} className="break-words leading-snug text-ink">
+                  <span className="font-semibold text-ink">{m.username}:</span>{" "}
                   <span>{m.text}</span>
                 </p>
               ))
@@ -318,7 +318,7 @@ export function GameChat({
               onKeyUp={(e) => e.stopPropagation()}
               placeholder="Say something... (/ to focus)"
               aria-label="Chat message"
-              className="h-9 min-w-0 flex-1 bg-transparent px-2.5 text-xs text-white placeholder-zinc-400 focus:outline-none"
+              className="h-9 min-w-0 flex-1 bg-transparent px-2.5 text-xs text-ink placeholder-ink-mute focus:outline-none"
             />
             {draft.trim() && (
               <button

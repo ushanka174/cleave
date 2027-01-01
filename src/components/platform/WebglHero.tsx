@@ -17,8 +17,8 @@ export function WebglHero({ publishedCount, lastEditedLabel }: WebglHeroProps) {
     const el = canvasHostRef.current;
     if (!el) return;
 
-    const width = el.clientWidth || 960;
-    const height = el.clientHeight || 240;
+    const width = el.clientWidth || 480;
+    const height = el.clientHeight || 280;
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -32,53 +32,46 @@ export function WebglHero({ publishedCount, lastEditedLabel }: WebglHeroProps) {
     el.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 100);
-    camera.position.set(1.5, 4.0, 8.8);
-    camera.lookAt(0.5, 0.2, 0);
+    const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 100);
+    camera.position.set(0, 4.4, 8.6);
+    camera.lookAt(0, 0.1, 0);
 
-    // Brighter voxel-grid field so the 3D focal point reads clearly on dark surfaces
-    const cols = 14;
-    const rows = 8;
+    const cols = 10;
+    const rows = 6;
     const total = cols * rows;
-    const geo = new THREE.BoxGeometry(0.58, 0.22, 0.58);
+    const geo = new THREE.BoxGeometry(0.62, 0.18, 0.62);
     const mat = new THREE.MeshStandardMaterial({
-      color: 0x2c3648,
-      roughness: 0.4,
-      metalness: 0.3,
+      color: 0x3f3a36,
+      roughness: 0.72,
+      metalness: 0.08,
     });
     const inst = new THREE.InstancedMesh(geo, mat, total);
     scene.add(inst);
 
-    // Accent beacons (#f6821f) with stronger emissive pop
-    const accentGeo = new THREE.BoxGeometry(0.6, 0.34, 0.6);
+    const accentGeo = new THREE.BoxGeometry(0.64, 0.28, 0.64);
     const accentMat = new THREE.MeshStandardMaterial({
-      color: 0xf6821f,
-      emissive: 0xf6821f,
-      emissiveIntensity: 0.85,
-      roughness: 0.25,
+      color: 0xf7f5f0,
+      emissive: 0xdad2c1,
+      emissiveIntensity: 0.2,
+      roughness: 0.45,
     });
     const accentCoords = [
-      [8, 2],
-      [10, 4],
-      [12, 3],
-      [9, 5],
-      [11, 6],
+      [2, 2],
+      [5, 3],
+      [7, 1],
+      [4, 4],
     ];
     const accentMeshes = accentCoords.map(([cx, rz]) => {
       const m = new THREE.Mesh(accentGeo, accentMat);
-      m.position.set((cx - cols / 2 + 0.5) * 0.92, 0.18, (rz - rows / 2 + 0.5) * 0.92);
+      m.position.set((cx - cols / 2 + 0.5) * 0.94, 0.12, (rz - rows / 2 + 0.5) * 0.94);
       scene.add(m);
       return m;
     });
 
-    scene.add(new THREE.HemisphereLight(0xf4f4f5, 0x161b25, 1.25));
-    const key = new THREE.DirectionalLight(0xffffff, 1.65);
-    key.position.set(6, 10, 6);
+    scene.add(new THREE.HemisphereLight(0xf7f5f0, 0x2b2622, 1.15));
+    const key = new THREE.DirectionalLight(0xf7f5f0, 1.1);
+    key.position.set(5, 9, 5);
     scene.add(key);
-
-    const rim = new THREE.DirectionalLight(0xf6821f, 0.8);
-    rim.position.set(-4, 3, 5);
-    scene.add(rim);
 
     const dummy = new THREE.Object3D();
     let pointerX = 0;
@@ -92,8 +85,8 @@ export function WebglHero({ publishedCount, lastEditedLabel }: WebglHeroProps) {
     el.addEventListener("pointermove", onMove);
 
     const ro = new ResizeObserver(() => {
-      const w = el.clientWidth || 960;
-      const h = el.clientHeight || 240;
+      const w = el.clientWidth || 480;
+      const h = el.clientHeight || 280;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
@@ -109,9 +102,9 @@ export function WebglHero({ publishedCount, lastEditedLabel }: WebglHeroProps) {
       let i = 0;
       for (let x = 0; x < cols; x++) {
         for (let z = 0; z < rows; z++) {
-          const px = (x - cols / 2 + 0.5) * 0.92;
-          const pz = (z - rows / 2 + 0.5) * 0.92;
-          const wave = Math.sin(t * 1.15 + x * 0.45 + z * 0.35) * 0.22;
+          const px = (x - cols / 2 + 0.5) * 0.94;
+          const pz = (z - rows / 2 + 0.5) * 0.94;
+          const wave = Math.sin(t * 0.8 + x * 0.45 + z * 0.35) * 0.14;
           dummy.position.set(px, wave, pz);
           dummy.updateMatrix();
           inst.setMatrixAt(i++, dummy.matrix);
@@ -121,12 +114,12 @@ export function WebglHero({ publishedCount, lastEditedLabel }: WebglHeroProps) {
 
       accentMeshes.forEach((m, idx) => {
         const [cx, rz] = accentCoords[idx];
-        m.position.y = 0.26 + Math.sin(t * 1.15 + cx * 0.45 + rz * 0.35) * 0.26;
+        m.position.y = 0.2 + Math.sin(t * 0.8 + cx * 0.45 + rz * 0.35) * 0.16;
       });
 
-      camera.position.x += (1.5 + pointerX * 1.1 - camera.position.x) * 0.04;
-      camera.position.y += (4.0 - pointerY * 0.35 - camera.position.y) * 0.04;
-      camera.lookAt(0.5, 0.2, 0);
+      camera.position.x += (pointerX * 0.9 - camera.position.x) * 0.04;
+      camera.position.y += (4.4 - pointerY * 0.3 - camera.position.y) * 0.04;
+      camera.lookAt(0, 0.1, 0);
 
       renderer.render(scene, camera);
     };
@@ -146,57 +139,73 @@ export function WebglHero({ publishedCount, lastEditedLabel }: WebglHeroProps) {
   }, []);
 
   const subtext = hasWorlds
-    ? `${publishedCount} ${publishedCount === 1 ? "world" : "worlds"} live${lastEditedLabel ? ` · Last updated ${lastEditedLabel}` : " · Start from a baseplate or open Studio"}`
-    : "No worlds published yet — explore templates or start from a baseplate.";
+    ? `${publishedCount} ${publishedCount === 1 ? "world" : "worlds"} published${lastEditedLabel ? ` · last updated ${lastEditedLabel}` : ""}. Open Studio to keep building or jump into a world.`
+    : "No worlds published yet. Start from a baseplate in Studio or inspect the workspace.";
 
   return (
-    <section className="relative col-span-12 overflow-hidden rounded-2xl border border-surface-line bg-surface-1 shadow-card">
-      <div
-        ref={canvasHostRef}
-        className="pointer-events-auto absolute inset-0 opacity-95"
-        aria-hidden="true"
-      />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-surface-0/95 via-surface-0/65 to-transparent" />
-
-      <div className="relative grid grid-cols-12 items-center gap-6 px-6 py-8 sm:px-9 sm:py-11">
-        <div className="col-span-12 max-w-xl space-y-3.5 lg:col-span-7">
-          <h1 className="reveal reveal-1 type-display text-white">
-            {hasWorlds ? "Your Worlds" : "Create a World"}
+    <section className="col-span-12 border-b border-surface-line pb-10 pt-4">
+      <div className="grid grid-cols-12 items-center gap-8">
+        {/* Left editorial column: weight-400 Inter + Instrument Serif italic accent */}
+        <div className="col-span-12 space-y-5 lg:col-span-7">
+          <p className="reveal reveal-1 type-meta text-ink-mute">
+            {hasWorlds ? "WORKSPACE / WORLDS" : "WORKSPACE / NEW"}
+          </p>
+          <h1 className="reveal reveal-2 type-display text-ink">
+            {hasWorlds ? (
+              <>
+                Your{" "}
+                <span className="font-serif italic tracking-normal">worlds</span>, ready to edit.
+              </>
+            ) : (
+              <>
+                Create a{" "}
+                <span className="font-serif italic tracking-normal">world</span>.
+              </>
+            )}
           </h1>
-          <p className="reveal reveal-2 type-body text-zinc-300">{subtext}</p>
-          <div className="reveal reveal-3 flex flex-wrap items-center gap-3 pt-1">
+          <p className="reveal reveal-3 type-body max-w-xl text-ink-body">{subtext}</p>
+          <div className="reveal reveal-4 flex flex-wrap items-center gap-3 pt-1">
             {hasWorlds ? (
               <>
                 <Link
                   href="/studio/new"
-                  className="type-body rounded-lg bg-accent px-5 py-2.5 font-semibold text-zinc-950 transition-all hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface-0 active:scale-[0.98]"
+                  className="rounded-[3px] bg-ink px-4 py-2 text-sm font-medium text-[#2b2622] hover:bg-ink-strong"
                 >
                   Open Studio
                 </Link>
                 <a
                   href="#worlds-grid"
-                  className="type-body rounded-lg border border-surface-line bg-surface-1/85 px-5 py-2.5 font-medium text-zinc-100 backdrop-blur-sm transition-all hover:border-zinc-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.98]"
+                  className="rounded-[3px] border border-surface-line bg-surface-0 px-4 py-2 text-sm font-medium text-ink hover:bg-surface-1"
                 >
-                  Browse Templates
+                  Browse worlds
                 </a>
               </>
             ) : (
               <>
                 <a
                   href="#worlds-grid"
-                  className="type-body rounded-lg bg-accent px-5 py-2.5 font-semibold text-zinc-950 transition-all hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface-0 active:scale-[0.98]"
+                  className="rounded-[3px] bg-ink px-4 py-2 text-sm font-medium text-[#2b2622] hover:bg-ink-strong"
                 >
-                  Explore Worlds
+                  Explore worlds
                 </a>
                 <Link
                   href="/studio/new"
-                  className="type-body rounded-lg border border-surface-line bg-surface-1/85 px-5 py-2.5 font-medium text-zinc-100 backdrop-blur-sm transition-all hover:border-zinc-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.98]"
+                  className="rounded-[3px] border border-surface-line bg-surface-0 px-4 py-2 text-sm font-medium text-ink hover:bg-surface-1"
                 >
                   Open Studio
                 </Link>
               </>
             )}
           </div>
+        </div>
+
+        {/* Right Warp-style framed viewport tile (3:2 ratio, flat hairline, DM Mono chrome) */}
+        <div className="col-span-12 overflow-hidden rounded-[4px] border border-surface-line bg-surface-1 lg:col-span-5">
+          <div className="flex items-center justify-between border-b border-surface-line px-3 py-2">
+            <span className="type-meta text-ink-mute">viewport.3d</span>
+            <span className="type-meta text-ink-mute">webgl</span>
+          </div>
+          <div ref={canvasHostRef} className="aspect-[3/2] w-full" aria-hidden="true" />
         </div>
       </div>
     </section>

@@ -69,17 +69,17 @@ export function EscMenu({
       aria-modal="true"
       aria-label="In-game menu"
       onClick={onClose}
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm sm:p-6"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-3  sm:p-6"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0f0f14]/95 shadow-2xl"
+        className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-[4px] border border-white/15 bg-[#2b2622]/95 "
       >
         {/* Top Header */}
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
           <div className="min-w-0">
-            <h2 className="truncate font-display text-lg font-bold text-white">{worldTitle}</h2>
-            <p className="text-xs text-zinc-300">
+            <h2 className="truncate font-display text-lg font-bold text-ink">{worldTitle}</h2>
+            <p className="text-xs text-ink-body">
               {worldAuthor ? (
                 <>
                   by{" "}
@@ -99,7 +99,7 @@ export function EscMenu({
             type="button"
             onClick={onClose}
             aria-label="Close menu"
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-white/5 text-base text-zinc-200 hover:bg-white/10 hover:text-white"
+            className="flex h-8 w-8 items-center justify-center rounded-[3px] border border-white/15 bg-white/5 text-base text-ink-strong hover:bg-white/10 hover:text-ink"
           >
             ×
           </button>
@@ -120,8 +120,8 @@ export function EscMenu({
               onClick={() => setTab(t.id)}
               className={`border-b-2 px-4 py-2 text-xs font-semibold transition-colors ${
                 tab === t.id
-                  ? "border-accent text-white"
-                  : "border-transparent text-zinc-400 hover:text-zinc-100"
+                  ? "border-accent text-ink"
+                  : "border-transparent text-ink-mute hover:text-ink"
               }`}
             >
               {t.label}
@@ -139,7 +139,7 @@ export function EscMenu({
                   return (
                     <li
                       key={p.id}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2.5"
+                      className="flex items-center justify-between gap-3 rounded-[4px] border border-white/10 bg-white/[0.03] px-3.5 py-2.5"
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         <AvatarHeadIcon
@@ -151,23 +151,23 @@ export function EscMenu({
                         <div className="min-w-0">
                           <Link
                             href={`/users/${encodeURIComponent(p.username)}`}
-                            className="block truncate text-sm font-semibold text-white hover:text-accent"
+                            className="block truncate text-sm font-semibold text-ink hover:text-accent"
                           >
                             {p.username}
                             {isSelf && (
-                              <span className="ml-1.5 text-[11px] font-normal text-zinc-400">
+                              <span className="ml-1.5 text-[11px] font-normal text-ink-mute">
                                 (You)
                               </span>
                             )}
                           </Link>
-                          <p className="text-[11px] text-zinc-400">
+                          <p className="text-[11px] text-ink-mute">
                             {p.isGuest ? "Guest" : "Member"} · Online
                           </p>
                         </div>
                       </div>
                       <Link
                         href={`/users/${encodeURIComponent(p.username)}`}
-                        className="rounded-md border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-zinc-100 hover:bg-white/10"
+                        className="rounded-md border border-white/15 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-white/10"
                       >
                         Profile
                       </Link>
@@ -181,7 +181,7 @@ export function EscMenu({
           {tab === "controls" && (
             <div className="space-y-5">
               <div>
-                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-mute">
                   Quick Emotes
                 </h3>
                 <div className="grid grid-cols-3 gap-2">
@@ -197,24 +197,24 @@ export function EscMenu({
                         onTriggerEmote(em.id);
                         onClose();
                       }}
-                      className="rounded-xl border border-white/15 bg-white/5 px-3 py-2.5 text-center transition-colors hover:border-accent/60 hover:bg-white/10"
+                      className="rounded-[4px] border border-white/15 bg-white/5 px-3 py-2.5 text-center transition-colors hover:border-accent/60 hover:bg-white/10"
                     >
-                      <span className="block text-xs font-semibold text-white">{em.label}</span>
-                      <span className="block font-mono text-[10px] text-zinc-400">{em.sub}</span>
+                      <span className="block text-xs font-semibold text-ink">{em.label}</span>
+                      <span className="block font-mono text-[10px] text-ink-mute">{em.sub}</span>
                     </button>
                   ))}
                 </div>
               </div>
 
               <div>
-                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-mute">
                   Keybinds
                 </h3>
-                <div className="divide-y divide-white/10 rounded-xl border border-white/10 bg-white/[0.02]">
+                <div className="divide-y divide-white/10 rounded-[4px] border border-white/10 bg-white/[0.02]">
                   {KEYBINDS.map((kb) => (
                     <div key={kb.key} className="flex items-center justify-between px-3.5 py-2">
-                      <span className="text-xs text-zinc-200">{kb.label}</span>
-                      <kbd className="rounded border border-white/20 bg-white/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-zinc-100">
+                      <span className="text-xs text-ink-strong">{kb.label}</span>
+                      <kbd className="rounded border border-white/20 bg-white/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-ink">
                         {kb.key}
                       </kbd>
                     </div>
@@ -226,13 +226,13 @@ export function EscMenu({
 
           {tab === "world" && (
             <div className="space-y-4">
-              <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
-                <p className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+              <div className="rounded-[4px] border border-white/10 bg-white/[0.03] p-4">
+                <p className="text-xs font-semibold uppercase tracking-wider text-ink-mute">
                   Current World
                 </p>
-                <p className="mt-1 text-base font-bold text-white">{worldTitle}</p>
+                <p className="mt-1 text-base font-bold text-ink">{worldTitle}</p>
                 {worldAuthor && (
-                  <p className="mt-0.5 text-xs text-zinc-300">
+                  <p className="mt-0.5 text-xs text-ink-body">
                     Created by{" "}
                     <Link
                       href={`/users/${encodeURIComponent(worldAuthor)}`}
@@ -248,19 +248,19 @@ export function EscMenu({
                 <button
                   type="button"
                   onClick={handleCopyLink}
-                  className="rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-zinc-100 hover:bg-white/10"
+                  className="rounded-[3px] border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-ink hover:bg-white/10"
                 >
                   {copied ? "Link copied!" : "Copy World Link"}
                 </button>
                 <Link
                   href={`/games/${worldId}`}
-                  className="rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-zinc-100 hover:bg-white/10"
+                  className="rounded-[3px] border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-ink hover:bg-white/10"
                 >
                   Open World Page
                 </Link>
                 <Link
                   href="/avatar"
-                  className="rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-zinc-100 hover:bg-white/10"
+                  className="rounded-[3px] border border-white/15 bg-white/5 px-4 py-2 text-xs font-medium text-ink hover:bg-white/10"
                 >
                   Customize Avatar
                 </Link>
@@ -274,14 +274,14 @@ export function EscMenu({
           <button
             type="button"
             onClick={onLeave}
-            className="rounded-lg border border-red-500/40 bg-red-950/40 px-4 py-2 text-xs font-semibold text-red-200 transition-colors hover:bg-red-600 hover:text-white"
+            className="rounded-[3px] border border-red-500/40 bg-red-950/40 px-4 py-2 text-xs font-semibold text-red-200 transition-colors hover:bg-red-600 hover:text-ink"
           >
             Leave World
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg bg-accent px-6 py-2 text-xs font-semibold text-zinc-950 transition-colors hover:bg-accent-hover"
+            className="rounded-[3px] bg-accent px-6 py-2 text-xs font-semibold text-[#2b2622] transition-colors hover:bg-accent-hover"
           >
             Resume
           </button>

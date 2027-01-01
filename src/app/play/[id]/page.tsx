@@ -126,7 +126,7 @@ function PlayViewport() {
           onToggleMenu={() => setMenuOpen((v) => !v)}
         />
       ) : (
-        <div className="flex h-full items-center justify-center text-sm text-zinc-300">
+        <div className="flex h-full items-center justify-center text-sm text-ink-body">
           Loading world...
         </div>
       )}
@@ -138,16 +138,16 @@ function PlayViewport() {
           onClick={() => setMenuOpen((v) => !v)}
           aria-label="Open menu (Esc)"
           title="Menu (Esc)"
-          className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-md border border-white/20 bg-[#0f0f14]/85 backdrop-blur-md transition-colors hover:border-zinc-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-md border border-white/20 bg-[#2b2622]/85  transition-colors hover:border-ink-mute focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/assets/cleave-logo.png" alt="Cleave" className="h-6 w-6" />
         </button>
 
-        <div className="flex h-8 max-w-[14rem] items-center gap-1.5 rounded-md border border-white/15 bg-[#0f0f14]/85 px-2.5 backdrop-blur-md">
-          <span className="truncate text-xs font-semibold text-white">{worldTitle}</span>
+        <div className="flex h-8 max-w-[14rem] items-center gap-1.5 rounded-md border border-white/15 bg-[#2b2622]/85 px-2.5 ">
+          <span className="truncate text-xs font-semibold text-ink">{worldTitle}</span>
           {worldAuthor && (
-            <span className="hidden truncate text-[11px] text-zinc-300 sm:inline">
+            <span className="hidden truncate text-[11px] text-ink-body sm:inline">
               · by {worldAuthor}
             </span>
           )}
@@ -160,7 +160,7 @@ function PlayViewport() {
         <button
           type="button"
           onClick={() => setLeaveConfirmOpen(true)}
-          className="flex h-8 items-center rounded-md border border-white/15 bg-[#0f0f14]/85 px-3 text-xs font-medium text-zinc-200 backdrop-blur-md transition-colors hover:border-red-500/50 hover:bg-red-950/60 hover:text-red-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+          className="flex h-8 items-center rounded-md border border-white/15 bg-[#2b2622]/85 px-3 text-xs font-medium text-ink-strong  transition-colors hover:border-red-500/50 hover:bg-red-950/60 hover:text-red-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
         >
           Leave
         </button>
@@ -172,7 +172,7 @@ function PlayViewport() {
       {/* Center-screen contextual interaction prompt */}
       {interactPrompt && (
         <div className="pointer-events-none fixed left-1/2 top-[58%] z-20 -translate-x-1/2 -translate-y-1/2">
-          <div className="flex items-center gap-2 rounded-lg border border-white/25 bg-[#0f0f14]/85 px-3.5 py-2 text-xs font-medium text-white shadow-card backdrop-blur-md">
+          <div className="flex items-center gap-2 rounded-[3px] border border-white/25 bg-[#2b2622]/85 px-3.5 py-2 text-xs font-medium text-ink  ">
             <kbd className="rounded border border-white/30 bg-white/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-accent">
               E
             </kbd>
@@ -184,18 +184,18 @@ function PlayViewport() {
       {/* Emote quick menu (opened via E key) */}
       {emoteMenuOpen && (
         <div
-          className="fixed bottom-16 left-1/2 z-30 w-56 -translate-x-1/2 overflow-hidden rounded-xl border border-white/20 bg-[#0f0f14]/95 p-2 shadow-card backdrop-blur-md"
+          className="fixed bottom-16 left-1/2 z-30 w-56 -translate-x-1/2 overflow-hidden rounded-[4px] border border-white/20 bg-[#2b2622]/95 p-2  "
           onPointerDown={(e) => e.stopPropagation()}
         >
           <div className="mb-1.5 flex items-center justify-between px-2 py-0.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-body">
               Emotes
             </span>
             <button
               type="button"
               onClick={() => setEmoteMenuOpen(false)}
               aria-label="Close emotes"
-              className="text-xs text-zinc-400 hover:text-white"
+              className="text-xs text-ink-mute hover:text-ink"
             >
               ×
             </button>
@@ -206,10 +206,10 @@ function PlayViewport() {
                 key={em.id}
                 type="button"
                 onClick={() => triggerEmote(em.id)}
-                className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-zinc-100 transition-colors hover:bg-white/10"
+                className="flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-ink transition-colors hover:bg-white/10"
               >
                 <span>{em.label}</span>
-                <span className="font-mono text-[10px] text-zinc-400">{em.cmd}</span>
+                <span className="font-mono text-[10px] text-ink-mute">{em.cmd}</span>
               </button>
             ))}
           </div>
@@ -242,28 +242,28 @@ function PlayViewport() {
           role="dialog"
           aria-modal="true"
           onClick={() => setLeaveConfirmOpen(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 "
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xs rounded-xl border border-surface-line bg-surface-1 p-5 shadow-card"
+            className="w-full max-w-xs rounded-[4px] border border-surface-line bg-surface-1 p-5 "
           >
-            <h3 className="text-sm font-semibold text-white">Leave &ldquo;{worldTitle}&rdquo;?</h3>
-            <p className="mt-1.5 text-xs text-zinc-300">
+            <h3 className="text-sm font-semibold text-ink">Leave &ldquo;{worldTitle}&rdquo;?</h3>
+            <p className="mt-1.5 text-xs text-ink-body">
               You&apos;ll return to the world page and disconnect from this session.
             </p>
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setLeaveConfirmOpen(false)}
-                className="rounded-md border border-surface-line bg-surface-2 px-3 py-1.5 text-xs font-medium text-zinc-100 hover:text-white"
+                className="rounded-md border border-surface-line bg-surface-2 px-3 py-1.5 text-xs font-medium text-ink hover:text-ink"
               >
                 Stay
               </button>
               <button
                 type="button"
                 onClick={() => router.push(`/games/${id}`)}
-                className="rounded-md bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-500"
+                className="rounded-md bg-red-600 px-3 py-1.5 text-xs font-semibold text-ink hover:bg-red-500"
               >
                 Leave
               </button>
@@ -277,7 +277,7 @@ function PlayViewport() {
 
 export default function PlayPage() {
   return (
-    <Suspense fallback={<div className="flex h-screen items-center justify-center bg-surface-0 text-sm text-zinc-300">Loading world...</div>}>
+    <Suspense fallback={<div className="flex h-screen items-center justify-center bg-surface-0 text-sm text-ink-body">Loading world...</div>}>
       <PlayViewport />
     </Suspense>
   );

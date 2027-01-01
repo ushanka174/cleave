@@ -133,16 +133,16 @@ function GameDetailContent() {
   if (loading) {
     return (
       <div className="grid grid-cols-12 gap-5">
-        <div className="col-span-12 aspect-video max-h-[420px] animate-pulse rounded-2xl border border-surface-line bg-surface-1 lg:col-span-8" />
-        <div className="col-span-12 h-64 animate-pulse rounded-2xl border border-surface-line bg-surface-1 lg:col-span-4" />
+        <div className="col-span-12 aspect-video max-h-[420px] animate-pulse rounded-[4px] border border-surface-line bg-surface-1 lg:col-span-8" />
+        <div className="col-span-12 h-64 animate-pulse rounded-[4px] border border-surface-line bg-surface-1 lg:col-span-4" />
       </div>
     );
   }
 
   if (!game) {
     return (
-      <div className="mx-auto max-w-lg rounded-2xl border border-surface-line bg-surface-1 p-8 text-center">
-        <p className="type-body text-zinc-200">World not found or still private.</p>
+      <div className="mx-auto max-w-lg rounded-[4px] border border-surface-line bg-surface-1 p-8 text-center">
+        <p className="type-body text-ink-strong">World not found or still private.</p>
         <Link href="/discover" className="type-meta mt-3 inline-block font-medium text-accent hover:underline">
           Back to Discover
         </Link>
@@ -163,7 +163,7 @@ function GameDetailContent() {
     <div className="grid grid-cols-12 gap-5">
       {/* Wide 16:9 Hero */}
       <div className="col-span-12 space-y-2 lg:col-span-8">
-        <div className="relative aspect-video overflow-hidden rounded-2xl border border-surface-line bg-surface-1 shadow-card">
+        <div className="relative aspect-video overflow-hidden rounded-[4px] border border-surface-line bg-surface-1 ">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={game.thumbnailUrl || "/assets/baseplate-thumb.jpg"}
@@ -184,7 +184,7 @@ function GameDetailContent() {
                 type="button"
                 disabled={uploading}
                 onClick={() => fileInputRef.current?.click()}
-                className="type-meta absolute bottom-3 right-3 rounded-lg border border-white/25 bg-[#0f0f14]/85 px-3 py-1.5 font-medium text-zinc-100 backdrop-blur-md transition-colors hover:border-white/50 disabled:opacity-50"
+                className="type-meta absolute bottom-3 right-3 rounded-[3px] border border-white/25 bg-[#2b2622]/85 px-3 py-1.5 font-medium text-ink  transition-colors hover:border-white/50 disabled:opacity-50"
               >
                 {uploading ? "Updating..." : "Change thumbnail"}
               </button>
@@ -199,29 +199,29 @@ function GameDetailContent() {
       </div>
 
       {/* Right Landing CTA Card */}
-      <div className="col-span-12 flex flex-col justify-between gap-6 rounded-2xl border border-surface-line bg-surface-1 p-5 shadow-card lg:col-span-4">
+      <div className="col-span-12 flex flex-col justify-between gap-6 rounded-[4px] border border-surface-line bg-surface-1 p-5  lg:col-span-4">
         <div>
           <span
             className={`type-meta inline-flex items-center rounded-full border px-2.5 py-0.5 font-medium ${
               game.isPublished
-                ? "border-accent/40 bg-accent/10 text-accent"
-                : "border-surface-line bg-surface-2 text-zinc-300"
+                ? "border-surface-line bg-surface-2 text-accent"
+                : "border-surface-line bg-surface-2 text-ink-body"
             }`}
           >
             {game.isPublished ? "Published" : "Draft"}
           </span>
-          <h1 className="type-display mt-3 text-white">{game.title}</h1>
-          <p className="type-meta mt-1 text-zinc-400">
+          <h1 className="type-display mt-3 text-ink">{game.title}</h1>
+          <p className="type-meta mt-1 text-ink-mute">
             By{" "}
             <Link
               href={`/users/${encodeURIComponent(game.owner.username)}`}
-              className="font-semibold text-zinc-100 hover:text-accent hover:underline"
+              className="font-semibold text-ink hover:text-accent hover:underline"
             >
               {game.owner.username}
             </Link>
             {relativeUpdated ? ` · Updated ${relativeUpdated}` : ""}
           </p>
-          <p className="type-body mt-4 text-zinc-300">
+          <p className="type-body mt-4 text-ink-body">
             {game.description || "No description yet."}
           </p>
         </div>
@@ -230,7 +230,7 @@ function GameDetailContent() {
           <button
             type="button"
             onClick={handlePlay}
-            className="type-body h-11 w-full rounded-lg bg-accent font-semibold text-zinc-950 transition-colors hover:bg-accent-hover active:scale-[0.98]"
+            className="type-body h-11 w-full rounded-[3px] bg-accent font-semibold text-[#2b2622] transition-colors hover:bg-accent-hover active:scale-[0.98]"
           >
             {joinFriend ? "Join Friend" : "Play"}
           </button>
@@ -239,13 +239,13 @@ function GameDetailContent() {
             <button
               type="button"
               onClick={handleShare}
-              className="type-meta h-9 rounded-lg border border-surface-line bg-surface-2 font-medium text-zinc-100 hover:border-zinc-500"
+              className="type-meta h-9 rounded-[3px] border border-surface-line bg-surface-2 font-medium text-ink hover:border-ink-mute"
             >
               {copied ? "Copied!" : "Share"}
             </button>
             <Link
               href={`/studio/${game.id}`}
-              className="type-meta flex h-9 items-center justify-center rounded-lg border border-surface-line bg-surface-2 font-medium text-zinc-100 hover:border-zinc-500"
+              className="type-meta flex h-9 items-center justify-center rounded-[3px] border border-surface-line bg-surface-2 font-medium text-ink hover:border-ink-mute"
             >
               Edit in Studio
             </Link>
@@ -255,7 +255,7 @@ function GameDetailContent() {
             <button
               type="button"
               onClick={() => setConfirmDelete(true)}
-              className="type-meta h-8 w-full rounded-lg border border-surface-line text-zinc-400 hover:border-red-500/40 hover:text-red-300"
+              className="type-meta h-8 w-full rounded-[3px] border border-surface-line text-ink-mute hover:border-red-500/40 hover:text-red-300"
             >
               Delete world
             </button>
@@ -264,22 +264,22 @@ function GameDetailContent() {
       </div>
 
       {/* Metadata strip */}
-      <div className="col-span-12 grid grid-cols-2 gap-4 rounded-2xl border border-surface-line bg-surface-1 p-5 sm:grid-cols-3">
+      <div className="col-span-12 grid grid-cols-2 gap-4 rounded-[4px] border border-surface-line bg-surface-1 p-5 sm:grid-cols-3">
         <div>
-          <dt className="type-meta text-zinc-400">Status</dt>
-          <dd className="type-body mt-0.5 font-semibold text-white">
+          <dt className="type-meta text-ink-mute">Status</dt>
+          <dd className="type-body mt-0.5 font-semibold text-ink">
             {game.isPublished ? "Public" : "Private Draft"}
           </dd>
         </div>
         <div>
-          <dt className="type-meta text-zinc-400">Last Updated</dt>
-          <dd className="type-body mt-0.5 font-semibold text-white">
+          <dt className="type-meta text-ink-mute">Last Updated</dt>
+          <dd className="type-body mt-0.5 font-semibold text-ink">
             {new Date(game.updatedAt).toLocaleDateString()}
           </dd>
         </div>
         <div>
-          <dt className="type-meta text-zinc-400">Controls</dt>
-          <dd className="type-meta mt-1 font-mono text-zinc-200">
+          <dt className="type-meta text-ink-mute">Controls</dt>
+          <dd className="type-meta mt-1 font-mono text-ink-strong">
             WASD · Space · Shift · E · / · Esc
           </dd>
         </div>
@@ -290,14 +290,14 @@ function GameDetailContent() {
           role="dialog"
           aria-modal="true"
           onClick={() => !deleting && setConfirmDelete(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 "
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-xl border border-surface-line bg-surface-1 p-5 shadow-card"
+            className="w-full max-w-sm rounded-[4px] border border-surface-line bg-surface-1 p-5 "
           >
-            <h2 className="type-body font-semibold text-white">Delete &ldquo;{game.title}&rdquo;?</h2>
-            <p className="type-meta mt-2 text-zinc-300">
+            <h2 className="type-body font-semibold text-ink">Delete &ldquo;{game.title}&rdquo;?</h2>
+            <p className="type-meta mt-2 text-ink-body">
               This permanently removes the world and its saved versions.
             </p>
             <div className="mt-4 flex justify-end gap-2">
@@ -305,7 +305,7 @@ function GameDetailContent() {
                 type="button"
                 disabled={deleting}
                 onClick={() => setConfirmDelete(false)}
-                className="type-meta rounded-md border border-surface-line bg-surface-2 px-3 py-1.5 text-zinc-200"
+                className="type-meta rounded-md border border-surface-line bg-surface-2 px-3 py-1.5 text-ink-strong"
               >
                 Cancel
               </button>
@@ -313,7 +313,7 @@ function GameDetailContent() {
                 type="button"
                 disabled={deleting}
                 onClick={handleDelete}
-                className="type-meta rounded-md bg-red-600 px-3 py-1.5 font-semibold text-white hover:bg-red-500 disabled:opacity-50"
+                className="type-meta rounded-md bg-red-600 px-3 py-1.5 font-semibold text-ink hover:bg-red-500 disabled:opacity-50"
               >
                 {deleting ? "Deleting..." : "Delete"}
               </button>
@@ -327,7 +327,7 @@ function GameDetailContent() {
 
 export default function GameDetailPage() {
   return (
-    <Suspense fallback={<div className="type-meta text-zinc-400">Loading world...</div>}>
+    <Suspense fallback={<div className="type-meta text-ink-mute">Loading world...</div>}>
       <GameDetailContent />
     </Suspense>
   );

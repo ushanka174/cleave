@@ -28,8 +28,8 @@ export function Sidebar() {
               aria-current={active ? "page" : undefined}
               className={`type-meta block rounded-md px-3 py-2 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                 active
-                  ? "border-l-2 border-accent bg-surface-2 text-white"
-                  : "border-l-2 border-transparent text-zinc-300 hover:bg-surface-1 hover:text-white"
+                  ? "border-l-2 border-ink bg-surface-2 text-ink"
+                  : "border-l-2 border-transparent text-ink-body hover:bg-surface-1 hover:text-ink"
               }`}
             >
               {item.label}

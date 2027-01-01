@@ -21,7 +21,7 @@ export function PropertiesPanel() {
 
   if (!obj) {
     return (
-      <aside className="flex h-full w-72 shrink-0 flex-col justify-center border-l border-surface-line bg-surface-1 p-4 text-center text-xs text-zinc-500">
+      <aside className="flex h-full w-72 shrink-0 flex-col justify-center border-l border-surface-line bg-surface-1 p-4 text-center text-xs text-ink-mute">
         Tap an object in the 3D viewport or Explorer to inspect and edit its properties.
       </aside>
     );
@@ -38,20 +38,20 @@ export function PropertiesPanel() {
   return (
     <aside className="h-full w-72 shrink-0 space-y-4 overflow-y-auto border-l border-surface-line bg-surface-1 p-4 text-sm">
       <div className="flex items-center justify-between border-b border-surface-line pb-2.5">
-        <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-400">
+        <span className="font-mono text-[10px] uppercase tracking-wider text-ink-mute">
           {obj.type}
         </span>
         <div className="flex gap-1">
           <button
             onClick={requestFocus}
-            className="rounded border border-surface-line bg-surface-2 px-2 py-0.5 text-[11px] text-zinc-300 hover:text-white"
+            className="rounded border border-surface-line bg-surface-2 px-2 py-0.5 text-[11px] text-ink-body hover:text-ink"
             title="Focus Camera (F)"
           >
             Focus
           </button>
           <button
             onClick={() => duplicateObject(obj.id)}
-            className="rounded border border-surface-line bg-surface-2 px-2 py-0.5 text-[11px] text-zinc-300 hover:text-white"
+            className="rounded border border-surface-line bg-surface-2 px-2 py-0.5 text-[11px] text-ink-body hover:text-ink"
           >
             Copy
           </button>
@@ -65,19 +65,19 @@ export function PropertiesPanel() {
       </div>
 
       <div>
-        <label className="mb-1 block text-[11px] uppercase tracking-wide text-zinc-400">Name</label>
+        <label className="mb-1 block text-[11px] uppercase tracking-wide text-ink-mute">Name</label>
         <input
           value={obj.name}
           onChange={(e) => updateObject(obj.id, { name: e.target.value })}
-          className="w-full rounded border border-surface-line bg-surface-0 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-zinc-500 focus:outline-none"
+          className="w-full rounded border border-surface-line bg-surface-0 px-2.5 py-1.5 text-xs text-ink focus:border-ink-mute focus:outline-none"
         />
       </div>
 
       {(["position", "rotation", "scale"] as const).map((field) => (
         <div key={field}>
-          <label className="mb-1 flex items-center justify-between text-[11px] uppercase tracking-wide text-zinc-400">
+          <label className="mb-1 flex items-center justify-between text-[11px] uppercase tracking-wide text-ink-mute">
             <span>{field}</span>
-            {field === "rotation" && <span className="font-mono text-[9px] text-zinc-500">deg</span>}
+            {field === "rotation" && <span className="font-mono text-[9px] text-ink-mute">deg</span>}
           </label>
           <div className="grid grid-cols-3 gap-1.5">
             {AXES.map((axis, i) => {
@@ -102,7 +102,7 @@ export function PropertiesPanel() {
                     step={field === "rotation" ? 5 : 0.5}
                     value={display}
                     onChange={(e) => updateVec(field, i, e.target.value)}
-                    className="w-full min-w-0 bg-transparent text-xs text-zinc-100 focus:outline-none"
+                    className="w-full min-w-0 bg-transparent text-xs text-ink focus:outline-none"
                   />
                 </label>
               );
@@ -112,19 +112,19 @@ export function PropertiesPanel() {
       ))}
 
       <div>
-        <h3 className="mb-2 text-[11px] uppercase tracking-wide text-zinc-400">Appearance & Props</h3>
+        <h3 className="mb-2 text-[11px] uppercase tracking-wide text-ink-mute">Appearance & Props</h3>
         <div className="space-y-2">
           {obj.type !== "script" && typeof obj.props.color !== "string" && (
             <button
               onClick={() => updateObjectProp(obj.id, "color", "#a1a1aa")}
-              className="w-full rounded border border-surface-line bg-surface-2 py-1 text-[11px] text-zinc-300 hover:text-white"
+              className="w-full rounded border border-surface-line bg-surface-2 py-1 text-[11px] text-ink-body hover:text-ink"
             >
               + Add color
             </button>
           )}
           {Object.entries(obj.props).map(([k, v]) => (
             <div key={k} className="flex items-center justify-between gap-2 text-xs">
-              <span className="truncate text-zinc-300">{k}</span>
+              <span className="truncate text-ink-body">{k}</span>
               {typeof v === "boolean" ? (
                 <input
                   type="checkbox"
@@ -143,7 +143,7 @@ export function PropertiesPanel() {
                   <input
                     value={v}
                     onChange={(e) => updateObjectProp(obj.id, k, e.target.value)}
-                    className="w-20 rounded border border-surface-line bg-surface-0 px-1.5 py-0.5 font-mono text-[11px] text-zinc-100 focus:outline-none"
+                    className="w-20 rounded border border-surface-line bg-surface-0 px-1.5 py-0.5 font-mono text-[11px] text-ink focus:outline-none"
                   />
                 </div>
               ) : (
@@ -162,7 +162,7 @@ export function PropertiesPanel() {
                       updateObjectProp(obj.id, k, e.target.value);
                     }
                   }}
-                  className="w-28 rounded border border-surface-line bg-surface-0 px-2 py-0.5 text-xs text-zinc-100 focus:outline-none"
+                  className="w-28 rounded border border-surface-line bg-surface-0 px-2 py-0.5 text-xs text-ink focus:outline-none"
                 />
               )}
             </div>

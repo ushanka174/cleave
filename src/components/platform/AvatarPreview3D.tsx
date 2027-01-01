@@ -132,14 +132,14 @@ export function AvatarPreview3D({ skin }: { skin: AvatarSkin }) {
   }, [skin.head, skin.torso, skin.leftArm, skin.rightArm, skin.leftLeg, skin.rightLeg, skin.face, skin.hat, skin.back]);
 
   return (
-    <div className="flex flex-col items-center justify-center gap-2.5 rounded-lg border border-surface-line bg-surface-1 p-3">
+    <div className="flex flex-col items-center justify-center gap-2.5 rounded-[3px] border border-surface-line bg-surface-1 p-3">
       <div
         ref={hostRef}
         onContextMenu={(e) => e.preventDefault()}
         className="relative select-none aspect-[3/4] w-full max-w-[280px] cursor-grab overflow-hidden rounded-md bg-gradient-to-b from-surface-2/80 to-surface-0 active:cursor-grabbing"
       >
         {error && (
-          <div className="flex h-full items-center justify-center px-4 text-center text-xs text-zinc-400">
+          <div className="flex h-full items-center justify-center px-4 text-center text-xs text-ink-mute">
             {error}
           </div>
         )}
@@ -147,11 +147,11 @@ export function AvatarPreview3D({ skin }: { skin: AvatarSkin }) {
       <button
         type="button"
         onClick={() => triggerRef.current?.()}
-        className="w-full rounded-md border border-surface-line bg-surface-2 px-3 py-2 text-xs font-semibold text-zinc-100 transition-colors hover:border-zinc-500 hover:bg-surface-0"
+        className="w-full rounded-md border border-surface-line bg-surface-2 px-3 py-2 text-xs font-semibold text-ink transition-colors hover:border-ink-mute hover:bg-surface-0"
       >
         Play: {currentAction.label}
       </button>
-      <p className="text-[11px] text-zinc-400">Drag to orbit · Scroll to zoom</p>
+      <p className="text-[11px] text-ink-mute">Drag to orbit · Scroll to zoom</p>
     </div>
   );
 }

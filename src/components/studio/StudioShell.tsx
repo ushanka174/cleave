@@ -164,11 +164,11 @@ export function StudioShell({ gameId }: { gameId: string }) {
 
   if (loadError) {
     return (
-      <div className="flex h-screen flex-col items-center justify-center gap-3 bg-surface-0 p-4 text-center text-zinc-100">
+      <div className="flex h-screen flex-col items-center justify-center gap-3 bg-surface-0 p-4 text-center text-ink">
         <p className="rounded border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200">
           {loadError}
         </p>
-        <Link href="/discover" className="text-sm text-zinc-300 underline hover:text-white">
+        <Link href="/discover" className="text-sm text-ink-body underline hover:text-ink">
           Back to Discover
         </Link>
       </div>
@@ -176,7 +176,7 @@ export function StudioShell({ gameId }: { gameId: string }) {
   }
 
   return (
-    <div className="flex h-screen flex-col bg-surface-0 text-zinc-100">
+    <div className="flex h-screen flex-col bg-surface-0 text-ink">
       <StudioToolbar
         gameId={gameId}
         onToggleExplorer={() => setMobilePanel((p) => (p === "tree" ? "none" : "tree"))}
@@ -202,12 +202,12 @@ export function StudioShell({ gameId }: { gameId: string }) {
 
         {/* Mobile Overlay Drawers */}
         {!isPlaying && mobilePanel === "tree" && (
-          <div className="absolute inset-y-0 left-0 z-30 shadow-2xl lg:hidden">
+          <div className="absolute inset-y-0 left-0 z-30  lg:hidden">
             <SceneTreePanel onPick={() => setMobilePanel("none")} />
           </div>
         )}
         {!isPlaying && mobilePanel === "props" && (
-          <div className="absolute inset-y-0 right-0 z-30 shadow-2xl lg:hidden">
+          <div className="absolute inset-y-0 right-0 z-30  lg:hidden">
             <PropertiesPanel />
           </div>
         )}

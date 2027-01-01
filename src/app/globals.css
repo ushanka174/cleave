@@ -3,35 +3,38 @@
 @tailwind utilities;
 
 @layer utilities {
-  /* Strict 3-step type scale: display / body / meta */
+  /* Warp typography hierarchy: quiet weight-400 Inter display + readable body + DM Mono meta */
   .type-display {
-    font-family: var(--font-space-grotesk), system-ui, sans-serif;
-    font-size: clamp(2rem, 4vw, 3.125rem);
-    line-height: 1.05;
-    letter-spacing: -0.03em;
-    font-weight: 700;
+    font-family: var(--font-inter), system-ui, sans-serif;
+    font-size: clamp(2rem, 4.2vw, 3.5rem);
+    line-height: 1.08;
+    letter-spacing: -0.025em;
+    font-weight: 400;
   }
   .type-body {
+    font-family: var(--font-inter), system-ui, sans-serif;
     font-size: 0.9375rem;
     line-height: 1.5;
+    font-weight: 400;
   }
   .type-meta {
-    font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
+    font-family: var(--font-dm-mono), ui-monospace, monospace;
     font-size: 0.75rem;
     line-height: 1.35;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.01em;
+    font-weight: 400;
   }
 
-  /* Staggered reveal animation */
+  /* Restrained staggered reveal */
   .reveal {
     opacity: 0;
-    transform: translateY(14px);
-    animation: cleave-reveal 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    transform: translateY(10px);
+    animation: cleave-reveal 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   }
-  .reveal-1 { animation-delay: 60ms; }
-  .reveal-2 { animation-delay: 140ms; }
-  .reveal-3 { animation-delay: 220ms; }
-  .reveal-4 { animation-delay: 300ms; }
+  .reveal-1 { animation-delay: 50ms; }
+  .reveal-2 { animation-delay: 120ms; }
+  .reveal-3 { animation-delay: 190ms; }
+  .reveal-4 { animation-delay: 260ms; }
 }
 
 @keyframes cleave-reveal {
@@ -43,36 +46,29 @@
 
 html,
 body {
-  background-color: #090b10;
-  color: #f4f4f5;
-  background-image: radial-gradient(
-    ellipse 80% 42% at 50% -12%,
-    rgba(246, 130, 31, 0.07),
-    transparent 68%
-  );
-  background-repeat: no-repeat;
+  background-color: #2b2622;
+  color: #f7f5f0;
   text-rendering: optimizeLegibility;
 }
 
 ::selection {
-  background-color: rgba(246, 130, 31, 0.28);
-  color: #fff;
+  background-color: rgba(247, 245, 240, 0.22);
+  color: #f7f5f0;
 }
 
 *:focus-visible {
-  outline: 1.5px solid #f6821f;
+  outline: 1.5px solid #f7f5f0;
   outline-offset: 2px;
 }
 
-/* Tactile button micro-interaction */
 button,
 a {
   transition-property: color, background-color, border-color, transform, opacity;
-  transition-duration: 160ms;
+  transition-duration: 150ms;
   transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 button:active {
-  transform: scale(0.98);
+  transform: scale(0.985);
 }
 
 ::-webkit-scrollbar {
@@ -83,9 +79,9 @@ button:active {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #232a37;
-  border-radius: 9999px;
+  background: #3f3a36;
+  border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+  background: #57504a;
 }

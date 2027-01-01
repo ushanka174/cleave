@@ -78,7 +78,7 @@ export function MobileControls({ onMove, onJump, onSprint }: MobileControlsProps
         onTouchStart={(e) => e.stopPropagation()}
         onTouchMove={(e) => e.stopPropagation()}
         onTouchEnd={(e) => e.stopPropagation()}
-        className="pointer-events-auto relative flex h-28 w-28 touch-none select-none items-center justify-center rounded-full border border-white/25 bg-[#0f0f14]/65 shadow-card backdrop-blur-md"
+        className="pointer-events-auto relative flex h-28 w-28 touch-none select-none items-center justify-center rounded-full border border-white/25 bg-[#2b2622]/65  "
       >
         <div
           className="pointer-events-none h-11 w-11 rounded-full bg-white/75"
@@ -95,7 +95,7 @@ export function MobileControls({ onMove, onJump, onSprint }: MobileControlsProps
             window.dispatchEvent(new CustomEvent("cleave:emote", { detail: { id: "wave" } }));
           }}
           onTouchStart={(e) => e.stopPropagation()}
-          className="flex h-11 touch-none select-none items-center justify-center rounded-full border border-white/25 bg-[#0f0f14]/75 px-3.5 text-xs font-semibold text-zinc-100 backdrop-blur-md active:bg-white/20"
+          className="flex h-11 touch-none select-none items-center justify-center rounded-full border border-white/25 bg-[#2b2622]/75 px-3.5 text-xs font-semibold text-ink  active:bg-white/20"
         >
           Wave
         </button>
@@ -108,10 +108,10 @@ export function MobileControls({ onMove, onJump, onSprint }: MobileControlsProps
             onSprint(next);
           }}
           onTouchStart={(e) => e.stopPropagation()}
-          className={`flex h-12 touch-none select-none items-center justify-center rounded-full border px-4 text-xs font-semibold backdrop-blur-sm ${
+          className={`flex h-12 touch-none select-none items-center justify-center rounded-full border px-4 text-xs font-semibold  ${
             sprintOn
-              ? "border-accent bg-accent/80 text-white"
-              : "border-white/25 bg-[#0f0f14]/75 text-zinc-100"
+              ? "border-accent bg-accent/80 text-ink"
+              : "border-white/25 bg-[#2b2622]/75 text-ink"
           }`}
         >
           Run
@@ -138,7 +138,7 @@ export function MobileControls({ onMove, onJump, onSprint }: MobileControlsProps
           onLostPointerCapture={(e) => releaseJumpPointer(e.pointerId)}
           onTouchStart={(e) => e.stopPropagation()}
           onTouchEnd={(e) => e.stopPropagation()}
-          className="flex h-16 w-16 touch-none select-none items-center justify-center rounded-full border border-white/30 bg-[#0f0f14]/80 text-xs font-bold text-white shadow-card backdrop-blur-md active:bg-white/25"
+          className="flex h-16 w-16 touch-none select-none items-center justify-center rounded-full border border-white/30 bg-[#2b2622]/80 text-xs font-bold text-ink   active:bg-white/25"
         >
           Jump
         </button>

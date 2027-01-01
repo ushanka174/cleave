@@ -105,17 +105,17 @@ export default function UserProfilePage() {
   if (loading) {
     return (
       <div className="grid grid-cols-12 gap-5">
-        <div className="col-span-12 h-36 animate-pulse rounded-2xl border border-surface-line bg-surface-1" />
-        <div className="col-span-12 h-80 animate-pulse rounded-2xl border border-surface-line bg-surface-1 lg:col-span-4" />
-        <div className="col-span-12 h-80 animate-pulse rounded-2xl border border-surface-line bg-surface-1 lg:col-span-8" />
+        <div className="col-span-12 h-36 animate-pulse rounded-[4px] border border-surface-line bg-surface-1" />
+        <div className="col-span-12 h-80 animate-pulse rounded-[4px] border border-surface-line bg-surface-1 lg:col-span-4" />
+        <div className="col-span-12 h-80 animate-pulse rounded-[4px] border border-surface-line bg-surface-1 lg:col-span-8" />
       </div>
     );
   }
 
   if (error || !profile) {
     return (
-      <div className="rounded-xl border border-surface-line bg-surface-1 p-8 text-center">
-        <p className="type-body font-semibold text-white">{error ?? "Player not found"}</p>
+      <div className="rounded-[4px] border border-surface-line bg-surface-1 p-8 text-center">
+        <p className="type-body font-semibold text-ink">{error ?? "Player not found"}</p>
         <Link href="/discover" className="type-meta mt-3 inline-block text-accent hover:underline">
           Back to Discover
         </Link>
@@ -130,7 +130,7 @@ export default function UserProfilePage() {
   return (
     <div className="grid grid-cols-12 gap-5">
       {/* Profile header card */}
-      <section className="col-span-12 flex flex-col gap-5 rounded-2xl border border-surface-line bg-surface-1 p-5 shadow-card sm:flex-row sm:items-center sm:justify-between sm:p-6">
+      <section className="col-span-12 flex flex-col gap-5 rounded-[4px] border border-surface-line bg-surface-1 p-5  sm:flex-row sm:items-center sm:justify-between sm:p-6">
         <div className="flex items-center gap-4">
           <AvatarHeadIcon
             username={profile.username}
@@ -139,8 +139,8 @@ export default function UserProfilePage() {
             online={isOnline}
           />
           <div className="min-w-0">
-            <h1 className="type-display truncate text-white">{profile.username}</h1>
-            <p className="type-meta mt-1 text-zinc-300">
+            <h1 className="type-display truncate text-ink">{profile.username}</h1>
+            <p className="type-meta mt-1 text-ink-body">
               {profile.status === "IN_GAME"
                 ? "In a world"
                 : isOnline
@@ -156,7 +156,7 @@ export default function UserProfilePage() {
           {isSelf ? (
             <Link
               href="/avatar"
-              className="type-meta rounded-lg bg-accent px-4 py-2 font-semibold text-zinc-950 hover:bg-accent-hover"
+              className="type-meta rounded-[3px] bg-accent px-4 py-2 font-semibold text-[#2b2622] hover:bg-accent-hover"
             >
               Customize Avatar
             </Link>
@@ -164,7 +164,7 @@ export default function UserProfilePage() {
             <button
               type="button"
               onClick={handleAddFriend}
-              className="type-meta rounded-lg bg-accent px-4 py-2 font-semibold text-zinc-950 hover:bg-accent-hover"
+              className="type-meta rounded-[3px] bg-accent px-4 py-2 font-semibold text-[#2b2622] hover:bg-accent-hover"
             >
               {friendMsg || "Add Friend"}
             </button>
@@ -172,7 +172,7 @@ export default function UserProfilePage() {
           <button
             type="button"
             onClick={handleShare}
-            className="type-meta rounded-lg border border-surface-line bg-surface-2 px-4 py-2 font-medium text-zinc-100 hover:border-zinc-400"
+            className="type-meta rounded-[3px] border border-surface-line bg-surface-2 px-4 py-2 font-medium text-ink hover:border-ink-mute"
           >
             {copied ? "Link copied!" : "Share Profile"}
           </button>
@@ -180,10 +180,10 @@ export default function UserProfilePage() {
       </section>
 
       {/* Left: 3D Avatar Preview */}
-      <section className="col-span-12 overflow-hidden rounded-2xl border border-surface-line bg-surface-1 shadow-card lg:col-span-4">
+      <section className="col-span-12 overflow-hidden rounded-[4px] border border-surface-line bg-surface-1  lg:col-span-4">
         <div className="border-b border-surface-line px-4 py-3">
-          <h2 className="type-body font-semibold text-white">Avatar</h2>
-          <p className="type-meta text-zinc-400">Drag to rotate · Scroll to zoom</p>
+          <h2 className="type-body font-semibold text-ink">Avatar</h2>
+          <p className="type-meta text-ink-mute">Drag to rotate · Scroll to zoom</p>
         </div>
         <div className="w-full bg-surface-0 p-3">
           <AvatarPreview3D skin={profile.avatarSkin} />
@@ -193,14 +193,14 @@ export default function UserProfilePage() {
       {/* Right: Bio + Published Worlds */}
       <div className="col-span-12 flex flex-col gap-5 lg:col-span-8">
         {/* About / Bio */}
-        <section className="rounded-2xl border border-surface-line bg-surface-1 p-5 shadow-card">
+        <section className="rounded-[4px] border border-surface-line bg-surface-1 p-5 ">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="type-body font-semibold text-white">About</h2>
+            <h2 className="type-body font-semibold text-ink">About</h2>
             {isSelf && !editingBio && (
               <button
                 type="button"
                 onClick={() => setEditingBio(true)}
-                className="type-meta rounded-md border border-surface-line bg-surface-2 px-2.5 py-1 text-zinc-200 hover:text-white"
+                className="type-meta rounded-md border border-surface-line bg-surface-2 px-2.5 py-1 text-ink-strong hover:text-ink"
               >
                 Edit bio
               </button>
@@ -215,10 +215,10 @@ export default function UserProfilePage() {
                 maxLength={280}
                 rows={3}
                 placeholder="Tell players what you build..."
-                className="type-meta w-full rounded-lg border border-surface-line bg-surface-0 p-3 text-zinc-100 placeholder-zinc-400 focus:border-accent focus:outline-none"
+                className="type-meta w-full rounded-[3px] border border-surface-line bg-surface-0 p-3 text-ink placeholder-ink-mute focus:border-ink focus:outline-none"
               />
               <div className="flex items-center justify-between">
-                <span className="type-meta text-zinc-400">{bioDraft.length}/280</span>
+                <span className="type-meta text-ink-mute">{bioDraft.length}/280</span>
                 <div className="flex gap-2">
                   <button
                     type="button"
@@ -226,7 +226,7 @@ export default function UserProfilePage() {
                       setEditingBio(false);
                       setBioDraft(profile.bio);
                     }}
-                    className="type-meta rounded-md border border-surface-line px-3 py-1.5 text-zinc-300 hover:text-white"
+                    className="type-meta rounded-md border border-surface-line px-3 py-1.5 text-ink-body hover:text-ink"
                   >
                     Cancel
                   </button>
@@ -234,7 +234,7 @@ export default function UserProfilePage() {
                     type="button"
                     disabled={bioSaving}
                     onClick={handleSaveBio}
-                    className="type-meta rounded-md bg-accent px-3 py-1.5 font-semibold text-zinc-950 hover:bg-accent-hover disabled:opacity-50"
+                    className="type-meta rounded-md bg-accent px-3 py-1.5 font-semibold text-[#2b2622] hover:bg-accent-hover disabled:opacity-50"
                   >
                     {bioSaving ? "Saving..." : "Save"}
                   </button>
@@ -242,7 +242,7 @@ export default function UserProfilePage() {
               </div>
             </div>
           ) : (
-            <p className="type-body mt-2 whitespace-pre-wrap text-zinc-300">
+            <p className="type-body mt-2 whitespace-pre-wrap text-ink-body">
               {profile.bio ? profile.bio : isSelf ? "No bio yet. Add a short intro for players visiting your profile." : "This player hasn't written a bio yet."}
             </p>
           )}
@@ -252,11 +252,11 @@ export default function UserProfilePage() {
         {/* Published Worlds */}
         <section className="grid grid-cols-12 gap-4">
           <div className="col-span-12 border-b border-surface-line pb-2">
-            <h2 className="type-body font-semibold text-white">Published Worlds</h2>
+            <h2 className="type-body font-semibold text-ink">Published Worlds</h2>
           </div>
           {profile.publishedGames.length === 0 ? (
-            <div className="col-span-12 rounded-xl border border-dashed border-surface-line bg-surface-1 p-8 text-center">
-              <p className="type-meta text-zinc-300">No published worlds yet.</p>
+            <div className="col-span-12 rounded-[4px] border border-dashed border-surface-line bg-surface-1 p-8 text-center">
+              <p className="type-meta text-ink-body">No published worlds yet.</p>
             </div>
           ) : (
             profile.publishedGames.map((game) => (

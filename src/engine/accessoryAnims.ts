@@ -18,12 +18,7 @@ export type AccessoryActionId =
   | "tip_hat"
   | "adjust_crown"
   | "cast_spell"
-  | "halo_bless"
-  | "katana_slash"
-  | "shield_guard"
-  | "wing_flap"
-  | "jetpack_boost"
-  | "cape_flourish";
+  | "halo_bless";
 
 export interface ActionSpec {
   id: AccessoryActionId;
@@ -34,23 +29,18 @@ export interface ActionSpec {
 const ACTION_SPECS: Record<AccessoryActionId, ActionSpec> = {
   wave: { id: "wave", label: "Wave", durationSec: 1.55 },
   dance: { id: "dance", label: "Dance", durationSec: 3.0 },
-  tip_hat: { id: "tip_hat", label: "Tip Hat", durationSec: 1.25 },
-  adjust_crown: { id: "adjust_crown", label: "Adjust Crown", durationSec: 1.35 },
-  cast_spell: { id: "cast_spell", label: "Cast Spell", durationSec: 1.5 },
-  halo_bless: { id: "halo_bless", label: "Float & Shine", durationSec: 1.75 },
-  katana_slash: { id: "katana_slash", label: "Draw & Slash", durationSec: 1.15 },
-  shield_guard: { id: "shield_guard", label: "Raise Guard", durationSec: 1.35 },
-  wing_flap: { id: "wing_flap", label: "Flap Wings", durationSec: 1.65 },
-  jetpack_boost: { id: "jetpack_boost", label: "Boost Jetpack", durationSec: 1.5 },
-  cape_flourish: { id: "cape_flourish", label: "Heroic Sweep", durationSec: 1.45 },
+  tip_hat: { id: "tip_hat", label: "Tip Hat", durationSec: 1.4 },
+  adjust_crown: { id: "adjust_crown", label: "Adjust Crown", durationSec: 1.5 },
+  cast_spell: { id: "cast_spell", label: "Tip Wizard Hat", durationSec: 1.65 },
+  halo_bless: { id: "halo_bless", label: "Adjust Halo", durationSec: 1.6 },
 };
 
 export function getEmoteSpec(id: AccessoryActionId): ActionSpec {
   return ACTION_SPECS[id];
 }
 
-export function resolveAccessoryAction(hat?: string, back?: string): ActionSpec {
-  // Hat animations always take priority over back accessories
+// Hat-only accessory animations (back accessory emotes removed by request)
+export function resolveAccessoryAction(hat?: string, _back?: string): ActionSpec {
   switch (hat) {
     case "wizard":
       return ACTION_SPECS.cast_spell;
@@ -65,23 +55,9 @@ export function resolveAccessoryAction(hat?: string, back?: string): ActionSpec 
     case "bandana":
     case "horns":
       return ACTION_SPECS.tip_hat;
+    default:
+      return ACTION_SPECS.wave;
   }
-
-  switch (back) {
-    case "katana":
-      return ACTION_SPECS.katana_slash;
-    case "shield":
-      return ACTION_SPECS.shield_guard;
-    case "wings":
-    case "darkwings":
-      return ACTION_SPECS.wing_flap;
-    case "jetpack":
-      return ACTION_SPECS.jetpack_boost;
-    case "cape":
-      return ACTION_SPECS.cape_flourish;
-  }
-
-  return ACTION_SPECS.wave;
 }
 
 export function resetAccessoryGroups(hatGroup?: THREE.Object3D, backGroup?: THREE.Object3D) {
@@ -130,14 +106,14 @@ function blendRot(obj: THREE.Object3D | undefined, x: number, y: number, z: numb
 }
 
 /**
- * VERIFIED coordinate convention matching `originalRig.ts`:
- *   +Z = character forward,  -Z = character back
- *   +X = character LEFT,     -X = character RIGHT
- *   leftArm.rotation.z  > 0  = lifts OUT to the left  (away from torso)
- *   rightArm.rotation.z < 0  = lifts OUT to the right (away from torso)
- *   arm.rotation.x      < 0  = swings FORWARD / UP
- *   arm.rotation.x      > 0  = swings BACKWARD
- *   body.position.y          >= baseBodyY ALWAYS (zero ground sinking!)
+ * Verified Three.js XYZ Euler hand-contact math for `originalRig.ts`:
+ *   +Z = forward, +X = character LEFT, -X = character RIGHT
+ *   rightArm shoulder: (-1.5, 0.5, 0), leftArm shoulder: (+1.5, 0.5, 0), arm length ≈ 1.75
+ *   Head center: (0, 1.5, 0), hat brim: y ≈ 1.85..2.05, x ≈ ±0.65, z ≈ +0.55..+0.75
+ *   -> When arm is raised past horizontal (rx ≈ -2.65..-2.95):
+ *      rightArm rz < 0 (-0.52..-0.60) angles hand INWARD to touch right brim (-0.67, 1.85, 0.75)
+ *      leftArm  rz > 0 (+0.52..+0.60) angles hand INWARD to touch left brim  (+0.67, 1.85, 0.75)
+ *   -> body.position.y >= baseBodyY ALWAYS (zero ground sinking).
  */
 export function applyAccessoryPose(
   actionId: AccessoryActionId,
@@ -147,164 +123,103 @@ export function applyAccessoryPose(
 ) {
   const { body, upperBody, head, hatGroup, leftArm, rightArm, leftLeg, rightLeg } = joints;
   const t = clamp01(progress);
+  const w = smoothstep(t / 0.14) * smoothstep((1 - t) / 0.18);
 
-  // Smooth entry/exit blend envelope so emotes blend seamlessly into walk/idle/run
-  const w = smoothstep(t / 0.14) * smoothstep((1 - t) / 0.2);
   const setLift = (amount: number) => {
     if (body) body.position.y = baseBodyY + Math.max(0, amount);
   };
 
   switch (actionId) {
     case "wave": {
-      // Friendly overhead wave: right arm lifts UP & OUT (-Z), waves side to side, subtle torso tilt
       const raise = track([[0, 0], [0.22, 1], [0.8, 1], [1, 0]], t);
-      const wag = Math.sin(t * Math.PI * 7) * 0.3 * raise;
-      blendRot(rightArm, -2.65 * raise, 0, -0.45 * raise + wag, w);
-      blendRot(leftArm, 0.08 * raise, 0, 0.18 * raise, w);
-      blendRot(upperBody, 0, 0.1 * raise, 0.06 * raise, w);
-      blendRot(head, -0.06 * raise, 0.14 * raise, -0.08 * raise, w);
-      setLift(Math.sin(t * Math.PI) * 0.06);
+      const wag = Math.sin(t * Math.PI * 7) * 0.28 * raise;
+      blendRot(rightArm, -2.65 * raise, 0, 0.45 * raise + wag, w);
+      blendRot(leftArm, 0.08 * raise, 0, -0.12 * raise, w);
+      blendRot(upperBody, 0, 0.1 * raise, 0.05 * raise, w);
+      blendRot(head, -0.05 * raise, 0.12 * raise, -0.06 * raise, w);
+      setLift(Math.sin(t * Math.PI) * 0.05);
       break;
     }
 
     case "dance": {
-      // Upbeat two-step dance: crisp alternating arm pumps OUTWARD, hip/torso groove, clean bounce
       const beat = t * Math.PI * 8;
       const half = beat * 0.5;
       const sway = Math.sin(half);
       const bounce = Math.abs(Math.sin(beat)) * 0.18 * w;
       setLift(bounce);
-
       blendRot(upperBody, 0.06 * Math.abs(Math.cos(beat)), sway * 0.28, sway * 0.1, w);
       blendRot(head, 0.08 * Math.sin(beat), -sway * 0.22, -sway * 0.1, w);
-      blendRot(leftArm, -1.35 - Math.sin(beat) * 0.55, 0, 0.55 + Math.cos(half) * 0.25, w);
-      blendRot(rightArm, -1.35 + Math.sin(beat) * 0.55, 0, -0.55 + Math.cos(half) * 0.25, w);
+      blendRot(leftArm, -1.35 - Math.sin(beat) * 0.55, 0, -0.35 + Math.cos(half) * 0.22, w);
+      blendRot(rightArm, -1.35 + Math.sin(beat) * 0.55, 0, 0.35 + Math.cos(half) * 0.22, w);
       blendRot(leftLeg, Math.sin(half) * 0.28, 0, 0, w);
       blendRot(rightLeg, -Math.sin(half) * 0.28, 0, 0, w);
       break;
     }
 
     case "tip_hat": {
-      // Right hand reaches up cleanly to brim while hat lifts UP first, then tips gently forward
-      const reach = track([[0, 0], [0.28, 1], [0.72, 1], [1, 0]], t);
-      const tip = track([[0, 0], [0.3, 0.45], [0.55, 1], [0.8, 0.5], [1, 0]], t);
-      blendRot(rightArm, -2.35 * reach, 0, -0.24 * reach, w);
-      blendRot(leftArm, 0.12 * reach, 0, 0.2 * reach, w);
+      // Right hand physically grabs the front-right hat brim (-0.67, 1.85, 0.75) and tips it
+      const reach = track([[0, 0], [0.24, 1], [0.76, 1], [1, 0]], t);
+      const tip = track([[0, 0], [0.28, 0], [0.52, 1], [0.74, 0.2], [1, 0]], t);
+      // Slight pull-down motion while tipping so hand & brim stay locked together
+      blendRot(rightArm, -2.72 * reach + 0.16 * tip, 0, -0.56 * reach, w);
+      blendRot(leftArm, 0.1 * reach, 0, 0.14 * reach, w);
       blendRot(upperBody, 0.08 * tip, -0.06 * tip, 0, w);
-      blendRot(head, 0.12 * tip, -0.14 * tip, 0, w);
+      blendRot(head, 0.14 * tip, -0.1 * tip, 0.04 * tip, w);
       if (hatGroup) {
-        hatGroup.position.y = 0.24 * tip;
-        hatGroup.position.z = 0.08 * tip;
-        hatGroup.rotation.x = 0.18 * tip;
+        hatGroup.position.y = 0.08 * tip;
+        hatGroup.position.z = 0.1 * tip;
+        hatGroup.rotation.x = 0.22 * tip;
+        hatGroup.rotation.z = -0.08 * tip;
       }
       break;
     }
 
     case "adjust_crown": {
-      // Both hands rise OUTWARD to straighten crown; crown lifts cleanly and levels out
-      const hands = track([[0, 0], [0.25, 1], [0.75, 1], [1, 0]], t);
-      const nudge = Math.sin(t * Math.PI * 3) * 0.08 * hands;
-      blendRot(leftArm, -2.25 * hands, 0, 0.28 * hands, w);
-      blendRot(rightArm, -2.25 * hands, 0, -0.28 * hands, w);
-      blendRot(upperBody, -0.06 * hands, 0, 0, w);
-      blendRot(head, -0.1 * hands, 0, 0, w);
+      // Both hands reach up & INWARD to grip both sides of the crown (±0.67, 1.9, 0.65) and level it
+      const grab = track([[0, 0], [0.24, 1], [0.78, 1], [1, 0]], t);
+      const wiggle = Math.sin(t * Math.PI * 4) * 0.08 * track([[0, 0], [0.3, 1], [0.7, 1], [1, 0]], t);
+      blendRot(rightArm, -2.8 * grab + wiggle * 0.5, 0, -0.52 * grab, w);
+      blendRot(leftArm, -2.8 * grab - wiggle * 0.5, 0, 0.52 * grab, w);
+      blendRot(upperBody, -0.04 * grab, 0, wiggle * 0.15, w);
+      blendRot(head, -0.06 * grab, 0, wiggle * 0.35, w);
       if (hatGroup) {
-        hatGroup.position.y = 0.2 * hands;
-        hatGroup.rotation.z = nudge;
+        hatGroup.position.y = 0.06 * grab;
+        hatGroup.rotation.z = wiggle * 1.4;
       }
       break;
     }
 
     case "cast_spell": {
-      // Arcane raise: right arm sweeps skyward, left arm balances OUT, hat levitates & spins
-      const charge = track([[0, 0], [0.28, 0.85], [0.56, 1], [0.8, 0.85], [1, 0]], t);
-      const arc = Math.sin(t * Math.PI * 3) * 0.28 * charge;
-      blendRot(rightArm, -2.55 * charge, 0, -0.35 * charge + arc, w);
-      blendRot(leftArm, -0.95 * charge, 0, 0.42 * charge, w);
-      blendRot(upperBody, -0.1 * charge, arc * 0.35, 0, w);
-      blendRot(head, -0.12 * charge, arc * 0.2, 0, w);
+      // Right hand reaches up & touches the wizard hat brim (-0.6, 1.9, 0.65) while left arm gestures out
+      const hold = track([[0, 0], [0.22, 1], [0.78, 1], [1, 0]], t);
+      const tug = track([[0, 0], [0.28, 0.2], [0.5, 1], [0.72, 0.15], [1, 0]], t);
+      const swirl = Math.sin(t * Math.PI * 4) * 0.2 * hold;
+      blendRot(rightArm, -2.76 * hold + 0.12 * tug, 0, -0.58 * hold, w);
+      blendRot(leftArm, -1.2 * hold, 0, 0.32 * hold + swirl, w);
+      blendRot(upperBody, -0.06 * hold, -0.14 * tug + swirl * 0.3, 0, w);
+      blendRot(head, -0.08 * hold + 0.1 * tug, -0.1 * tug, 0, w);
       if (hatGroup) {
-        hatGroup.position.y = 0.3 * charge;
-        hatGroup.rotation.y = easeInOutCubic(t) * Math.PI * 2;
+        hatGroup.position.y = 0.09 * tug;
+        hatGroup.position.z = 0.06 * tug;
+        hatGroup.rotation.x = 0.18 * tug;
+        hatGroup.rotation.y = Math.sin(t * Math.PI * 2) * 0.18 * tug;
       }
       break;
     }
 
     case "halo_bless": {
-      // Smooth levitation, arms opened gracefully OUTWARD, halo rises & rotates cleanly
-      const lift = track([[0, 0], [0.28, 1], [0.74, 1], [1, 0]], t);
-      const bob = Math.sin(t * Math.PI * 4) * 0.06 * lift;
-      setLift(0.55 * lift + Math.max(0, bob));
-      blendRot(leftArm, -0.2 * lift, 0, 0.85 * lift, w);
-      blendRot(rightArm, -0.2 * lift, 0, -0.85 * lift, w);
-      blendRot(leftLeg, 0.16 * lift, 0, 0, w);
-      blendRot(rightLeg, -0.1 * lift, 0, 0, w);
-      blendRot(head, -0.14 * lift, 0, 0, w);
+      // Both hands reach high & INWARD to steady the glowing halo (±0.65, 2.05, 0.45)
+      const reach = track([[0, 0], [0.24, 1], [0.76, 1], [1, 0]], t);
+      const spin = easeInOutCubic(t) * Math.PI * 2;
+      setLift(Math.sin(t * Math.PI) * 0.16 * w);
+      blendRot(rightArm, -2.92 * reach, 0, -0.48 * reach, w);
+      blendRot(leftArm, -2.92 * reach, 0, 0.48 * reach, w);
+      blendRot(upperBody, -0.04 * reach, 0, 0, w);
+      blendRot(head, -0.08 * reach, 0, 0, w);
       if (hatGroup) {
-        hatGroup.position.y = 0.34 * lift;
-        hatGroup.rotation.y = t * Math.PI * 4;
+        hatGroup.position.y = 0.12 * reach;
+        hatGroup.rotation.y = spin;
       }
-      break;
-    }
-
-    case "katana_slash": {
-      // Crisp samurai reach & follow-through slash (katana stays cleanly mounted, zero chest clip)
-      const windup = track([[0, 0], [0.28, 1], [0.46, 0.15], [0.75, 0], [1, 0]], t);
-      const strike = track([[0, 0], [0.3, 0], [0.48, 1], [0.78, 0.82], [1, 0]], t);
-      blendRot(upperBody, 0.08 * strike, -0.45 * windup + 0.55 * strike, 0, w);
-      blendRot(rightArm, -2.55 * windup - 0.85 * strike, 0, -0.35 * windup - 0.55 * strike, w);
-      blendRot(leftArm, -0.45 * strike, 0, 0.3 * strike, w);
-      blendRot(head, 0, 0.3 * windup - 0.35 * strike, 0, w);
-      blendRot(leftLeg, -0.22 * strike, 0, 0, w);
-      blendRot(rightLeg, 0.22 * strike, 0, 0, w);
-      break;
-    }
-
-    case "shield_guard": {
-      // Clean defensive stance: torso angled, left arm braces forward, legs planted
-      const brace = track([[0, 0], [0.22, 1], [0.78, 1], [1, 0]], t);
-      blendRot(upperBody, 0.06 * brace, -0.28 * brace, 0, w);
-      blendRot(leftArm, -1.45 * brace, 0, 0.38 * brace, w);
-      blendRot(rightArm, 0.28 * brace, 0, -0.22 * brace, w);
-      blendRot(head, 0, 0.2 * brace, 0, w);
-      blendRot(leftLeg, -0.18 * brace, 0, 0, w);
-      blendRot(rightLeg, 0.18 * brace, 0, 0, w);
-      break;
-    }
-
-    case "wing_flap": {
-      // Smooth aerial hover with outward arms synced to wingbeats (zero torso clipping)
-      const lift = track([[0, 0], [0.24, 1], [0.74, 1], [1, 0]], t);
-      const beat = Math.sin(t * Math.PI * 5);
-      setLift(0.75 * lift + Math.max(0, beat * 0.12 * lift));
-      blendRot(upperBody, 0.12 * lift, 0, 0, w);
-      blendRot(leftArm, 0.12 * lift, 0, 0.9 * lift + 0.28 * beat * lift, w);
-      blendRot(rightArm, 0.12 * lift, 0, -0.9 * lift - 0.28 * beat * lift, w);
-      blendRot(leftLeg, 0.24 * lift, 0, 0, w);
-      blendRot(rightLeg, 0.08 * lift, 0, 0, w);
-      break;
-    }
-
-    case "jetpack_boost": {
-      // Smooth upward hover thrust: leaning forward slightly, arms swept back & OUT
-      const thrust = track([[0, 0], [0.22, 1], [0.72, 1], [1, 0]], t);
-      setLift(1.0 * thrust);
-      blendRot(upperBody, 0.2 * thrust, 0, 0, w);
-      blendRot(leftArm, 0.65 * thrust, 0, 0.24 * thrust, w);
-      blendRot(rightArm, 0.65 * thrust, 0, -0.24 * thrust, w);
-      blendRot(leftLeg, 0.22 * thrust, 0, 0, w);
-      blendRot(rightLeg, -0.12 * thrust, 0, 0, w);
-      blendRot(head, -0.16 * thrust, 0, 0, w);
-      break;
-    }
-
-    case "cape_flourish": {
-      // Regal hero pose: chest turns, right arm sweeps cleanly OUT to the side, zero cape clip!
-      const sweep = track([[0, 0], [0.26, 1], [0.74, 1], [1, 0]], t);
-      blendRot(upperBody, -0.06 * sweep, -0.35 * sweep, 0, w);
-      blendRot(rightArm, -1.15 * sweep, 0, -0.95 * sweep, w);
-      blendRot(leftArm, 0.28 * sweep, 0, 0.3 * sweep, w);
-      blendRot(head, -0.06 * sweep, 0.28 * sweep, 0, w);
       break;
     }
   }

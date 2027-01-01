@@ -110,10 +110,10 @@ export function StudioToolbar({
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/assets/cleave-logo.png" alt="Cleave" className="h-5 w-5" />
         </Link>
-        <span className="max-w-[120px] truncate text-xs font-semibold text-white">{title}</span>
+        <span className="max-w-[120px] truncate text-xs font-semibold text-ink">{title}</span>
         <span
           className={`h-2 w-2 rounded-full ${
-            isSaving ? "bg-amber-400" : isDirty ? "bg-zinc-400" : "bg-emerald-400"
+            isSaving ? "bg-amber-400" : isDirty ? "bg-ink-mute" : "bg-emerald-400"
           }`}
           title={isSaving ? "Saving…" : isDirty ? "Unsaved changes" : "Saved"}
         />
@@ -152,8 +152,8 @@ export function StudioToolbar({
               title={`${m.label} (${m.keyHint})`}
               className={`rounded px-2 py-1 text-[11px] font-medium transition-colors ${
                 transformMode === m.id
-                  ? "bg-zinc-100 text-zinc-950"
-                  : "text-zinc-300 hover:bg-surface-2 hover:text-white"
+                  ? "bg-ink text-[#2b2622]"
+                  : "text-ink-body hover:bg-surface-2 hover:text-ink"
               }`}
             >
               {m.label}
@@ -163,7 +163,7 @@ export function StudioToolbar({
             value={snapSize}
             onChange={(e) => setSnapSize(Number(e.target.value))}
             aria-label="Grid snap"
-            className="ml-1 rounded border border-surface-line bg-surface-0 px-1.5 py-1 font-mono text-[10px] text-zinc-200 focus:outline-none"
+            className="ml-1 rounded border border-surface-line bg-surface-0 px-1.5 py-1 font-mono text-[10px] text-ink-strong focus:outline-none"
           >
             {SNAPS.map((s) => (
               <option key={s} value={s}>
@@ -175,8 +175,8 @@ export function StudioToolbar({
             onClick={toggleGrid}
             className={`rounded border px-2 py-1 text-[11px] ${
               showGrid
-                ? "border-zinc-500 bg-surface-2 text-white"
-                : "border-surface-line text-zinc-400 hover:text-zinc-200"
+                ? "border-ink-mute bg-surface-2 text-ink"
+                : "border-surface-line text-ink-mute hover:text-ink-strong"
             }`}
           >
             Grid
@@ -189,13 +189,13 @@ export function StudioToolbar({
         <div className="flex shrink-0 items-center gap-1 border-l border-surface-line pl-2 lg:hidden">
           <button
             onClick={onToggleExplorer}
-            className="rounded border border-surface-line bg-surface-2 px-2 py-1 text-[11px] text-zinc-200"
+            className="rounded border border-surface-line bg-surface-2 px-2 py-1 text-[11px] text-ink-strong"
           >
             Tree
           </button>
           <button
             onClick={onToggleProps}
-            className="rounded border border-surface-line bg-surface-2 px-2 py-1 text-[11px] text-zinc-200"
+            className="rounded border border-surface-line bg-surface-2 px-2 py-1 text-[11px] text-ink-strong"
           >
             Props
           </button>
@@ -207,14 +207,14 @@ export function StudioToolbar({
         <button
           onClick={undo}
           disabled={past.length === 0 || isPlaying}
-          className="rounded px-2 py-1 text-[11px] text-zinc-300 hover:bg-surface-2 disabled:opacity-35"
+          className="rounded px-2 py-1 text-[11px] text-ink-body hover:bg-surface-2 disabled:opacity-35"
         >
           Undo
         </button>
         <button
           onClick={redo}
           disabled={future.length === 0 || isPlaying}
-          className="rounded px-2 py-1 text-[11px] text-zinc-300 hover:bg-surface-2 disabled:opacity-35"
+          className="rounded px-2 py-1 text-[11px] text-ink-body hover:bg-surface-2 disabled:opacity-35"
         >
           Redo
         </button>
@@ -222,8 +222,8 @@ export function StudioToolbar({
           onClick={togglePlay}
           className={`rounded px-2.5 py-1 text-[11px] font-semibold ${
             isPlaying
-              ? "bg-red-500/90 text-white hover:bg-red-500"
-              : "bg-emerald-600 text-white hover:bg-emerald-500"
+              ? "bg-red-500/90 text-ink hover:bg-red-500"
+              : "bg-emerald-600 text-ink hover:bg-emerald-500"
           }`}
         >
           {isPlaying ? "Stop" : "Play"}
@@ -231,14 +231,14 @@ export function StudioToolbar({
         <button
           onClick={handleSave}
           disabled={isSaving || isPlaying}
-          className="rounded border border-surface-line bg-surface-2 px-2.5 py-1 text-[11px] font-medium text-zinc-100 hover:bg-zinc-800 disabled:opacity-40"
+          className="rounded border border-surface-line bg-surface-2 px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-surface-2 disabled:opacity-40"
         >
           Save
         </button>
         <button
           onClick={handlePublish}
           disabled={isSaving || isPlaying}
-          className="rounded bg-zinc-100 px-2.5 py-1 text-[11px] font-semibold text-zinc-950 hover:bg-white disabled:opacity-40"
+          className="rounded bg-ink px-2.5 py-1 text-[11px] font-semibold text-[#2b2622] hover:bg-white disabled:opacity-40"
         >
           {isPublished ? "Update" : "Publish"}
         </button>

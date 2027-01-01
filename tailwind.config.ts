@@ -5,24 +5,39 @@ const config: Config = {
   theme: {
     extend: {
       fontFamily: {
-        sans: ["var(--font-dm-sans)", "system-ui", "sans-serif"],
-        display: ["var(--font-space-grotesk)", "system-ui", "sans-serif"],
-        mono: ["var(--font-jetbrains-mono)", "ui-monospace", "monospace"],
+        sans: ["var(--font-inter)", "system-ui", "sans-serif"],
+        display: ["var(--font-inter)", "system-ui", "sans-serif"],
+        mono: ["var(--font-dm-mono)", "ui-monospace", "monospace"],
+        serif: ["var(--font-instrument-serif)", "Georgia", "serif"],
       },
       colors: {
         surface: {
-          0: "#090b10",
-          1: "#0f131a",
-          2: "#161b25",
-          line: "#232a37",
+          0: "#2b2622", // Warp canvas
+          1: "#383330", // Warp canvas-soft
+          2: "#3f3a36", // Warp raised / hairline tint
+          line: "#3f3a36", // Warp 1px hairline
+        },
+        ink: {
+          DEFAULT: "#f7f5f0",
+          strong: "#dad2c1",
+          body: "#c9c0ad",
+          mute: "#aea69c",
         },
         accent: {
-          DEFAULT: "#f6821f",
-          hover: "#fb923c",
+          DEFAULT: "#f7f5f0", // Off-white primary (no chromatic accent)
+          hover: "#dad2c1",
         },
       },
+      borderRadius: {
+        sm: "3px",
+        DEFAULT: "4px",
+        md: "4px",
+        lg: "4px",
+        xl: "4px",
+        "2xl": "6px",
+      },
       boxShadow: {
-        card: "0 1px 0 0 rgba(255,255,255,0.03) inset, 0 8px 24px -12px rgba(0,0,0,0.65)",
+        card: "none",
       },
     },
   },

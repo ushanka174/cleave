@@ -55,7 +55,7 @@ export function CustomHudOverlay({
                   key={node.id}
                   type="button"
                   onClick={() => node.event && onEvent?.(node.event)}
-                  className="pointer-events-auto rounded-md border border-white/20 bg-surface-0/85 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-sm transition-colors hover:bg-surface-2"
+                  className="pointer-events-auto rounded-md border border-white/20 bg-surface-0/85 px-3 py-1.5 text-xs font-semibold text-ink  transition-colors hover:bg-surface-2"
                   style={{ borderColor: color }}
                 >
                   {label || "Button"}
@@ -68,13 +68,13 @@ export function CustomHudOverlay({
               return (
                 <div
                   key={node.id}
-                  className="w-44 rounded-md border border-white/15 bg-surface-0/80 p-2 backdrop-blur-sm"
+                  className="w-44 rounded-md border border-white/15 bg-surface-0/80 p-2 "
                 >
-                  <div className="mb-1 flex justify-between text-[11px] text-zinc-200">
+                  <div className="mb-1 flex justify-between text-[11px] text-ink-strong">
                     <span>{label}</span>
                     <span className="font-mono">{Math.round(pct)}%</span>
                   </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-800">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-surface-2">
                     <div
                       className="h-full transition-all duration-200"
                       style={{ width: `${pct}%`, backgroundColor: color }}
@@ -88,10 +88,10 @@ export function CustomHudOverlay({
               return (
                 <div
                   key={node.id}
-                  className="rounded-md border border-white/15 bg-surface-0/80 px-3 py-2 text-xs text-zinc-200 backdrop-blur-sm"
+                  className="rounded-md border border-white/15 bg-surface-0/80 px-3 py-2 text-xs text-ink-strong "
                 >
-                  <p className="font-semibold text-white">{label}</p>
-                  {node.value && <p className="mt-0.5 font-mono text-zinc-300">{rawVal}</p>}
+                  <p className="font-semibold text-ink">{label}</p>
+                  {node.value && <p className="mt-0.5 font-mono text-ink-body">{rawVal}</p>}
                 </div>
               );
             }
@@ -99,7 +99,7 @@ export function CustomHudOverlay({
             return (
               <div
                 key={node.id}
-                className="rounded-md border border-white/10 bg-surface-0/75 px-2.5 py-1 font-mono text-xs font-medium backdrop-blur-sm"
+                className="rounded-md border border-white/10 bg-surface-0/75 px-2.5 py-1 font-mono text-xs font-medium "
                 style={{ color }}
               >
                 {label}
@@ -110,7 +110,7 @@ export function CustomHudOverlay({
       ))}
 
       {toast && (
-        <div className="fixed left-1/2 top-16 -translate-x-1/2 rounded-full border border-white/20 bg-surface-0/90 px-4 py-1.5 text-xs font-medium text-white shadow-lg backdrop-blur-md">
+        <div className="fixed left-1/2 top-16 -translate-x-1/2 rounded-full border border-white/20 bg-surface-0/90 px-4 py-1.5 text-xs font-medium text-ink  ">
           {toast}
         </div>
       )}

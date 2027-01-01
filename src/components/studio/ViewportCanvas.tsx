@@ -47,7 +47,7 @@ function PlayTestViewport({ sceneData }: { sceneData: SceneData }) {
         onJump={(p) => runtimeRef.current?.setTouchJump(p)}
         onSprint={(a) => runtimeRef.current?.setTouchSprint(a)}
       />
-      <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-white/15 bg-surface-0/85 px-3 py-1 font-mono text-[10px] text-emerald-300 backdrop-blur-sm">
+      <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-white/15 bg-surface-0/85 px-3 py-1 font-mono text-[10px] text-emerald-300 ">
         PLAY TEST — Press Stop to return to editor
       </div>
     </div>
@@ -495,7 +495,7 @@ function EditorViewport() {
           {webGLError}
         </div>
       )}
-      <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-white/15 bg-surface-0/80 px-3 py-1 font-mono text-[10px] text-zinc-300 backdrop-blur-sm">
+      <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-white/15 bg-surface-0/80 px-3 py-1 font-mono text-[10px] text-ink-body ">
         {selectedObj
           ? `${selectedObj.name} · Drag gizmo · F Focus`
           : `${sceneData.objects.length} objects · Drag to orbit · Pinch/scroll to zoom`}

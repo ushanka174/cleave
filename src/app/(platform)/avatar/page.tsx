@@ -50,7 +50,7 @@ const BODY_PARTS = [
 
 const SWATCHES = [
   "#fcd5b5", "#f1c27d", "#c68642", "#8d5524",
-  "#dc2626", "#f6821f", "#2563eb", "#16a34a",
+  "#dc2626", "#f7f5f0", "#2563eb", "#16a34a",
   "#eab308", "#7c3aed", "#1e293b", "#6b7280",
   "#f8fafc", "#0f172a",
 ];
@@ -133,8 +133,8 @@ export default function AvatarPage() {
       {/* Header */}
       <div className="col-span-12 flex flex-wrap items-end justify-between gap-4 border-b border-surface-line pb-4">
         <div>
-          <h1 className="type-display text-white">Avatar</h1>
-          <p className="type-meta mt-0.5 text-zinc-400">
+          <h1 className="type-display text-ink">Avatar</h1>
+          <p className="type-meta mt-0.5 text-ink-mute">
             Customize colors, hats, faces, and back gear. Changes apply everywhere.
           </p>
         </div>
@@ -143,7 +143,7 @@ export default function AvatarPage() {
             type="button"
             onClick={() => setSkin(savedSkin)}
             disabled={!hasChanges || saving}
-            className="type-meta rounded-lg border border-surface-line bg-surface-1 px-3.5 py-2 text-zinc-300 hover:border-zinc-500 hover:text-white disabled:opacity-40"
+            className="type-meta rounded-[3px] border border-surface-line bg-surface-1 px-3.5 py-2 text-ink-body hover:border-ink-mute hover:text-ink disabled:opacity-40"
           >
             Reset
           </button>
@@ -151,7 +151,7 @@ export default function AvatarPage() {
             type="button"
             onClick={handleSave}
             disabled={saving || !hasChanges}
-            className="type-meta rounded-lg bg-accent px-4 py-2 font-semibold text-zinc-950 transition-colors hover:bg-accent-hover disabled:opacity-40"
+            className="type-meta rounded-[3px] bg-accent px-4 py-2 font-semibold text-[#2b2622] transition-colors hover:bg-accent-hover disabled:opacity-40"
           >
             {saving ? "Saving..." : "Save changes"}
           </button>
@@ -160,7 +160,7 @@ export default function AvatarPage() {
 
       {notice && (
         <p
-          className={`type-meta col-span-12 rounded-lg border px-3.5 py-2 ${
+          className={`type-meta col-span-12 rounded-[3px] border px-3.5 py-2 ${
             notice.isError
               ? "border-red-500/40 bg-red-950/30 text-red-200"
               : "border-emerald-500/30 bg-emerald-950/20 text-emerald-200"
@@ -172,14 +172,14 @@ export default function AvatarPage() {
 
       {/* Left: Sticky 3D Preview */}
       <div className="col-span-12 lg:sticky lg:top-16 lg:col-span-4 lg:self-start">
-        <div className="rounded-2xl border border-surface-line bg-surface-1 p-3 shadow-card">
+        <div className="rounded-[4px] border border-surface-line bg-surface-1 p-3 ">
           <AvatarPreview3D skin={skin} />
         </div>
       </div>
 
       {/* Right: Tabbed Editor */}
       <div className="col-span-12 lg:col-span-8">
-        <div className="overflow-hidden rounded-2xl border border-surface-line bg-surface-1 shadow-card">
+        <div className="overflow-hidden rounded-[4px] border border-surface-line bg-surface-1 ">
           <div className="flex border-b border-surface-line bg-surface-0/60 px-2 pt-2">
             {(
               [
@@ -195,8 +195,8 @@ export default function AvatarPage() {
                 onClick={() => setActiveTab(t.id)}
                 className={`type-meta border-b-2 px-4 py-2.5 font-semibold transition-colors ${
                   activeTab === t.id
-                    ? "border-accent text-white"
-                    : "border-transparent text-zinc-400 hover:text-zinc-200"
+                    ? "border-ink text-ink"
+                    : "border-transparent text-ink-mute hover:text-ink-strong"
                 }`}
               >
                 {t.label}
@@ -213,10 +213,10 @@ export default function AvatarPage() {
                       key={p.key}
                       type="button"
                       onClick={() => setActivePart(p.key)}
-                      className={`type-meta flex items-center gap-2 rounded-lg border px-3 py-1.5 font-medium transition-colors ${
+                      className={`type-meta flex items-center gap-2 rounded-[3px] border px-3 py-1.5 font-medium transition-colors ${
                         activePart === p.key
-                          ? "border-accent bg-surface-2 text-white"
-                          : "border-surface-line bg-surface-0 text-zinc-300 hover:border-zinc-500"
+                          ? "border-ink bg-surface-2 text-ink"
+                          : "border-surface-line bg-surface-0 text-ink-body hover:border-ink-mute"
                       }`}
                     >
                       <span
@@ -235,15 +235,15 @@ export default function AvatarPage() {
                       type="button"
                       aria-label={`Set ${activePart} to ${hex}`}
                       onClick={() => setSkin((s) => ({ ...s, [activePart]: hex }))}
-                      className={`aspect-square w-full rounded-lg border transition-transform hover:scale-105 ${
+                      className={`aspect-square w-full rounded-[3px] border transition-transform hover:scale-105 ${
                         skin[activePart].toLowerCase() === hex.toLowerCase()
-                          ? "border-accent ring-2 ring-accent/50"
+                          ? "border-ink ring-2 ring-accent/50"
                           : "border-white/15"
                       }`}
                       style={{ backgroundColor: hex }}
                     />
                   ))}
-                  <label className="flex aspect-square w-full cursor-pointer items-center justify-center rounded-lg border border-dashed border-surface-line bg-surface-0 text-[10px] font-medium text-zinc-300 hover:border-zinc-400">
+                  <label className="flex aspect-square w-full cursor-pointer items-center justify-center rounded-[3px] border border-dashed border-surface-line bg-surface-0 text-[10px] font-medium text-ink-body hover:border-ink-mute">
                     <span>Hex</span>
                     <input
                       type="color"
@@ -264,10 +264,10 @@ export default function AvatarPage() {
                     key={h.id}
                     type="button"
                     onClick={() => setSkin((s) => ({ ...s, hat: h.id }))}
-                    className={`type-meta rounded-xl border px-3 py-3 text-center font-medium transition-all ${
+                    className={`type-meta rounded-[4px] border px-3 py-3 text-center font-medium transition-all ${
                       skin.hat === h.id
-                        ? "border-accent bg-surface-2 text-white shadow-card"
-                        : "border-surface-line bg-surface-0 text-zinc-300 hover:border-zinc-500 hover:text-white"
+                        ? "border-ink bg-surface-2 text-ink "
+                        : "border-surface-line bg-surface-0 text-ink-body hover:border-ink-mute hover:text-ink"
                     }`}
                   >
                     {h.label}
@@ -283,10 +283,10 @@ export default function AvatarPage() {
                     key={f.id}
                     type="button"
                     onClick={() => setSkin((s) => ({ ...s, face: f.id }))}
-                    className={`type-meta rounded-xl border px-3 py-3 text-center font-medium transition-all ${
+                    className={`type-meta rounded-[4px] border px-3 py-3 text-center font-medium transition-all ${
                       skin.face === f.id
-                        ? "border-accent bg-surface-2 text-white shadow-card"
-                        : "border-surface-line bg-surface-0 text-zinc-300 hover:border-zinc-500 hover:text-white"
+                        ? "border-ink bg-surface-2 text-ink "
+                        : "border-surface-line bg-surface-0 text-ink-body hover:border-ink-mute hover:text-ink"
                     }`}
                   >
                     {f.label}
@@ -302,10 +302,10 @@ export default function AvatarPage() {
                     key={b.id}
                     type="button"
                     onClick={() => setSkin((s) => ({ ...s, back: b.id }))}
-                    className={`type-meta rounded-xl border px-3 py-3 text-center font-medium transition-all ${
+                    className={`type-meta rounded-[4px] border px-3 py-3 text-center font-medium transition-all ${
                       skin.back === b.id
-                        ? "border-accent bg-surface-2 text-white shadow-card"
-                        : "border-surface-line bg-surface-0 text-zinc-300 hover:border-zinc-500 hover:text-white"
+                        ? "border-ink bg-surface-2 text-ink "
+                        : "border-surface-line bg-surface-0 text-ink-body hover:border-ink-mute hover:text-ink"
                     }`}
                   >
                     {b.label}
@@ -319,13 +319,13 @@ export default function AvatarPage() {
 
       {/* Explicit Unsaved Changes Sticky Bar */}
       {hasChanges && (
-        <div className="fixed bottom-16 left-1/2 z-30 flex w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-xl border border-accent/50 bg-[#0f0f14]/95 px-4 py-2.5 shadow-2xl backdrop-blur-md lg:bottom-5">
-          <span className="type-meta font-medium text-white">Unsaved changes</span>
+        <div className="fixed bottom-16 left-1/2 z-30 flex w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-[4px] border border-ink-mute bg-[#2b2622]/95 px-4 py-2.5   lg:bottom-5">
+          <span className="type-meta font-medium text-ink">Unsaved changes</span>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setSkin(savedSkin)}
-              className="type-meta rounded-md px-2.5 py-1 text-zinc-300 hover:text-white"
+              className="type-meta rounded-md px-2.5 py-1 text-ink-body hover:text-ink"
             >
               Discard
             </button>
@@ -333,7 +333,7 @@ export default function AvatarPage() {
               type="button"
               disabled={saving}
               onClick={handleSave}
-              className="type-meta rounded-md bg-accent px-3.5 py-1.5 font-semibold text-zinc-950 hover:bg-accent-hover disabled:opacity-50"
+              className="type-meta rounded-md bg-accent px-3.5 py-1.5 font-semibold text-[#2b2622] hover:bg-accent-hover disabled:opacity-50"
             >
               {saving ? "Saving..." : "Save"}
             </button>

@@ -41,7 +41,7 @@ export function AvatarHeadIcon({
     >
       <svg viewBox="0 0 64 64" className="h-full w-full" aria-hidden="true">
         {/* Background radial tint */}
-        <rect width="64" height="64" fill="#161b25" />
+        <rect width="64" height="64" fill="#383330" />
 
         {/* Shoulders / Torso */}
         <rect x="12" y="46" width="40" height="22" rx="10" fill={torsoColor} />
@@ -90,17 +90,17 @@ export function AvatarHeadIcon({
           <>
             <rect x="14" y="16" width="36" height="4" rx="2" fill="#18181b" />
             <rect x="21" y="4" width="22" height="13" rx="1.5" fill="#27272a" />
-            <rect x="21" y="13" width="22" height="3" fill="#f6821f" />
+            <rect x="21" y="13" width="22" height="3" fill="#f7f5f0" />
           </>
         )}
         {hat === "beanie" && (
-          <path d="M16 22 Q32 6 48 22 Z" fill="#f6821f" />
+          <path d="M16 22 Q32 6 48 22 Z" fill="#f7f5f0" />
         )}
         {hat === "headphones" && (
           <>
             <path d="M16 28 Q16 10 32 10 Q48 10 48 28" fill="none" stroke="#27272a" strokeWidth="4" />
-            <rect x="12" y="25" width="6" height="11" rx="3" fill="#f6821f" />
-            <rect x="46" y="25" width="6" height="11" rx="3" fill="#f6821f" />
+            <rect x="12" y="25" width="6" height="11" rx="3" fill="#f7f5f0" />
+            <rect x="46" y="25" width="6" height="11" rx="3" fill="#f7f5f0" />
           </>
         )}
 
@@ -144,7 +144,7 @@ export function AvatarHeadIcon({
       {typeof online === "boolean" && (
         <span
           className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full ring-2 ring-surface-0 ${
-            online ? "bg-emerald-400" : "bg-zinc-500"
+            online ? "bg-emerald-400" : "bg-ink-mute"
           }`}
         />
       )}

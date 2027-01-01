@@ -90,11 +90,11 @@ export function Navbar() {
         : "Search friends...";
 
   return (
-    <header className="sticky top-0 z-30 border-b border-surface-line bg-surface-0/95 backdrop-blur-md">
+    <header className="sticky top-0 z-30 border-b border-surface-line bg-surface-0/95 ">
       <div className="flex h-12 items-center justify-between gap-3 px-3 sm:px-4">
         <Link
           href="/discover"
-          className="flex shrink-0 items-center gap-2 rounded-md font-display text-sm font-semibold tracking-tight text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="flex shrink-0 items-center gap-2 rounded-md font-display text-sm font-semibold tracking-tight text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -108,7 +108,7 @@ export function Navbar() {
         {/* Scoped search bar (Logo + Search + User Avatar on desktop) */}
         <form
           onSubmit={handleSearch}
-          className="hidden max-w-md flex-1 items-center overflow-hidden rounded-md border border-surface-line bg-surface-1 transition-colors focus-within:border-accent/70 sm:flex"
+          className="hidden max-w-md flex-1 items-center overflow-hidden rounded-md border border-surface-line bg-surface-1 transition-colors focus-within:border-ink/70 sm:flex"
         >
           <label htmlFor="global-search-scope" className="sr-only">
             Search scope
@@ -117,7 +117,7 @@ export function Navbar() {
             id="global-search-scope"
             value={scope}
             onChange={(e) => setScope(e.target.value as SearchScope)}
-            className="type-meta h-8 shrink-0 border-r border-surface-line bg-surface-2/60 px-2.5 text-zinc-200 focus:outline-none"
+            className="type-meta h-8 shrink-0 border-r border-surface-line bg-surface-2/60 px-2.5 text-ink-strong focus:outline-none"
           >
             <option value="worlds">Worlds</option>
             <option value="creators">Creators</option>
@@ -128,7 +128,7 @@ export function Navbar() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder={placeholder}
             aria-label={placeholder}
-            className="type-meta h-8 w-full bg-transparent px-3 text-zinc-100 placeholder-zinc-400 focus:outline-none"
+            className="type-meta h-8 w-full bg-transparent px-3 text-ink placeholder-ink-mute focus:outline-none"
           />
         </form>
 
@@ -138,16 +138,16 @@ export function Navbar() {
               <Link
                 href={`/users/${encodeURIComponent(me.username)}`}
                 title={`View ${me.username}'s profile`}
-                className="flex items-center gap-2 rounded-full border border-surface-line bg-surface-1 py-0.5 pl-0.5 pr-2.5 transition-colors hover:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="flex items-center gap-2 rounded-full border border-surface-line bg-surface-1 py-0.5 pl-0.5 pr-2.5 transition-colors hover:border-ink-mute focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <AvatarHeadIcon username={me.username} skin={mySkin} size="xs" online />
-                <span className="type-meta hidden font-medium text-zinc-100 sm:inline">
+                <span className="type-meta hidden font-medium text-ink sm:inline">
                   {me.username}
                 </span>
               </Link>
               <button
                 onClick={handleLogout}
-                className="type-meta hidden rounded-md border border-surface-line bg-surface-1 px-2.5 py-1 font-medium text-zinc-300 transition-colors hover:border-zinc-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:inline-flex"
+                className="type-meta hidden rounded-md border border-surface-line bg-surface-1 px-2.5 py-1 font-medium text-ink-body transition-colors hover:border-ink-mute hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:inline-flex"
               >
                 Log out
               </button>
@@ -155,7 +155,7 @@ export function Navbar() {
           ) : (
             <Link
               href="/login"
-              className="type-meta rounded-md bg-accent px-3 py-1 font-semibold text-zinc-950 transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="type-meta rounded-md bg-accent px-3 py-1 font-semibold text-[#2b2622] transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               Log in
             </Link>
@@ -167,7 +167,7 @@ export function Navbar() {
             onClick={() => setMenuOpen((v) => !v)}
             aria-label="Toggle navigation menu"
             aria-expanded={menuOpen}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-surface-line bg-surface-1 text-zinc-200 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent lg:hidden"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-surface-line bg-surface-1 text-ink-strong hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent lg:hidden"
           >
             {menuOpen ? (
               <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -190,7 +190,7 @@ export function Navbar() {
               value={scope}
               onChange={(e) => setScope(e.target.value as SearchScope)}
               aria-label="Search scope"
-              className="type-meta h-9 border-r border-surface-line bg-surface-2/60 px-2 text-zinc-200 focus:outline-none"
+              className="type-meta h-9 border-r border-surface-line bg-surface-2/60 px-2 text-ink-strong focus:outline-none"
             >
               <option value="worlds">Worlds</option>
               <option value="creators">Creators</option>
@@ -201,7 +201,7 @@ export function Navbar() {
               onChange={(e) => setQuery(e.target.value)}
               placeholder={placeholder}
               aria-label={placeholder}
-              className="type-meta h-9 w-full bg-transparent px-3 text-zinc-100 placeholder-zinc-400 focus:outline-none"
+              className="type-meta h-9 w-full bg-transparent px-3 text-ink placeholder-ink-mute focus:outline-none"
             />
           </form>
 
@@ -214,8 +214,8 @@ export function Navbar() {
                   href={link.href}
                   className={`type-meta rounded-md border px-3 py-2 font-medium ${
                     active
-                      ? "border-accent/60 bg-surface-2 text-white"
-                      : "border-surface-line bg-surface-1 text-zinc-300"
+                      ? "border-ink-mute bg-surface-2 text-ink"
+                      : "border-surface-line bg-surface-1 text-ink-body"
                   }`}
                 >
                   {link.label}
@@ -226,10 +226,10 @@ export function Navbar() {
 
           {me && (
             <div className="flex items-center justify-between border-t border-surface-line pt-2.5">
-              <span className="type-meta font-medium text-zinc-200">{me.username}</span>
+              <span className="type-meta font-medium text-ink-strong">{me.username}</span>
               <button
                 onClick={handleLogout}
-                className="type-meta rounded-md border border-surface-line bg-surface-1 px-2.5 py-1 text-zinc-300 hover:text-white"
+                className="type-meta rounded-md border border-surface-line bg-surface-1 px-2.5 py-1 text-ink-body hover:text-ink"
               >
                 Log out
               </button>

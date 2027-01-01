@@ -56,7 +56,7 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="Mobile navigation"
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-surface-line bg-surface-0/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-surface-line bg-surface-0/95 pb-[env(safe-area-inset-bottom)]  lg:hidden"
     >
       <div className="grid h-14 grid-cols-4">
         {TABS.map((tab) => {
@@ -66,7 +66,7 @@ export function MobileBottomNav() {
               key={tab.href}
               href={tab.href}
               className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors ${
-                active ? "text-white" : "text-zinc-400 hover:text-zinc-100"
+                active ? "text-ink" : "text-ink-mute hover:text-ink"
               }`}
             >
               {tab.icon}

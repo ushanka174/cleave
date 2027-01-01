@@ -78,10 +78,10 @@ export function GameCard({ game, currentUserId, onDeleted }: GameCardProps) {
   };
 
   return (
-    <div className="group relative col-span-12 rounded-xl border border-surface-line bg-surface-1 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/60 focus-within:border-accent/60 sm:col-span-6 lg:col-span-4 xl:col-span-3">
+    <div className="group relative col-span-12 rounded-[4px] border border-surface-line bg-surface-1  transition-all duration-200 hover:border-ink-mute focus-within:border-ink-mute sm:col-span-6 lg:col-span-4 xl:col-span-3">
       <Link
         href={`/games/${game.id}`}
-        className="block overflow-hidden rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        className="block overflow-hidden rounded-[4px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         <div className="relative aspect-video w-full overflow-hidden bg-surface-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -91,7 +91,7 @@ export function GameCard({ game, currentUserId, onDeleted }: GameCardProps) {
             className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
           />
           {activeCount > 0 && (
-            <span className="type-meta absolute left-2.5 top-2.5 inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-surface-0/90 px-2.5 py-0.5 text-zinc-100 backdrop-blur-md">
+            <span className="type-meta absolute left-2.5 top-2.5 inline-flex items-center gap-1.5 rounded-full border border-surface-line bg-surface-0/90 px-2.5 py-0.5 text-ink ">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
               {activeCount} live
             </span>
@@ -100,7 +100,7 @@ export function GameCard({ game, currentUserId, onDeleted }: GameCardProps) {
 
         <div className="border-t border-surface-line/80 px-3.5 py-3">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="type-body truncate font-semibold text-zinc-100 transition-colors group-hover:text-white">
+            <h3 className="type-body truncate font-semibold text-ink transition-colors group-hover:text-ink">
               {game.title}
             </h3>
           </div>
@@ -111,11 +111,11 @@ export function GameCard({ game, currentUserId, onDeleted }: GameCardProps) {
               e.stopPropagation();
               router.push(`/users/${encodeURIComponent(game.owner.username)}`);
             }}
-            className="type-meta mt-0.5 block max-w-full truncate text-left text-zinc-300 hover:text-accent hover:underline"
+            className="type-meta mt-0.5 block max-w-full truncate text-left text-ink-body hover:text-accent hover:underline"
           >
             {game.owner.username}
           </button>
-          <p className="type-meta mt-1.5 truncate text-zinc-400">
+          <p className="type-meta mt-1.5 truncate text-ink-mute">
             {relativeTime ? `Updated ${relativeTime}` : "Published"} · {activeCount}{" "}
             {activeCount === 1 ? "session" : "sessions"}
           </p>
@@ -133,7 +133,7 @@ export function GameCard({ game, currentUserId, onDeleted }: GameCardProps) {
             e.stopPropagation();
             setMenuOpen((v) => !v);
           }}
-          className={`flex h-7 w-7 items-center justify-center rounded-md border border-surface-line bg-surface-0/90 text-zinc-100 backdrop-blur-md transition-opacity hover:border-zinc-400 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+          className={`flex h-7 w-7 items-center justify-center rounded-md border border-surface-line bg-surface-0/90 text-ink  transition-opacity hover:border-ink-mute focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
             menuOpen ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
           }`}
         >
@@ -145,13 +145,13 @@ export function GameCard({ game, currentUserId, onDeleted }: GameCardProps) {
         {menuOpen && (
           <div
             role="menu"
-            className="mt-1.5 w-36 overflow-hidden rounded-lg border border-surface-line bg-surface-1 py-1 shadow-card"
+            className="mt-1.5 w-36 overflow-hidden rounded-[3px] border border-surface-line bg-surface-1 py-1 "
             onClick={(e) => e.stopPropagation()}
           >
             <Link
               href={`/play/${game.id}`}
               role="menuitem"
-              className="type-meta block px-3 py-1.5 text-zinc-100 hover:bg-surface-2"
+              className="type-meta block px-3 py-1.5 text-ink hover:bg-surface-2"
             >
               Play
             </Link>
@@ -159,7 +159,7 @@ export function GameCard({ game, currentUserId, onDeleted }: GameCardProps) {
               type="button"
               role="menuitem"
               onClick={handleShare}
-              className="type-meta block w-full px-3 py-1.5 text-left text-zinc-100 hover:bg-surface-2"
+              className="type-meta block w-full px-3 py-1.5 text-left text-ink hover:bg-surface-2"
             >
               {copied ? "Link copied!" : "Share"}
             </button>
@@ -168,7 +168,7 @@ export function GameCard({ game, currentUserId, onDeleted }: GameCardProps) {
                 <Link
                   href={`/studio/${game.id}`}
                   role="menuitem"
-                  className="type-meta block px-3 py-1.5 text-zinc-100 hover:bg-surface-2"
+                  className="type-meta block px-3 py-1.5 text-ink hover:bg-surface-2"
                 >
                   Edit in Studio
                 </Link>
@@ -195,17 +195,17 @@ export function GameCard({ game, currentUserId, onDeleted }: GameCardProps) {
           role="dialog"
           aria-modal="true"
           aria-labelledby={`delete-title-${game.id}`}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 "
           onClick={() => !deleting && setConfirmDelete(false)}
         >
           <div
-            className="w-full max-w-sm rounded-xl border border-surface-line bg-surface-1 p-5 shadow-card"
+            className="w-full max-w-sm rounded-[4px] border border-surface-line bg-surface-1 p-5 "
             onClick={(e) => e.stopPropagation()}
           >
-            <h4 id={`delete-title-${game.id}`} className="type-body font-semibold text-white">
+            <h4 id={`delete-title-${game.id}`} className="type-body font-semibold text-ink">
               Delete &ldquo;{game.title}&rdquo;?
             </h4>
-            <p className="type-meta mt-2 text-zinc-300">
+            <p className="type-meta mt-2 text-ink-body">
               This permanently removes the world and its saved versions. This cannot be undone.
             </p>
             {deleteError && <p className="type-meta mt-2 text-red-400">{deleteError}</p>}
@@ -214,7 +214,7 @@ export function GameCard({ game, currentUserId, onDeleted }: GameCardProps) {
                 type="button"
                 disabled={deleting}
                 onClick={() => setConfirmDelete(false)}
-                className="type-meta rounded-md border border-surface-line bg-surface-2 px-3 py-1.5 font-medium text-zinc-200 hover:text-white disabled:opacity-50"
+                className="type-meta rounded-md border border-surface-line bg-surface-2 px-3 py-1.5 font-medium text-ink-strong hover:text-ink disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -222,7 +222,7 @@ export function GameCard({ game, currentUserId, onDeleted }: GameCardProps) {
                 type="button"
                 disabled={deleting}
                 onClick={handleDelete}
-                className="type-meta rounded-md bg-red-600 px-3 py-1.5 font-semibold text-white hover:bg-red-500 disabled:opacity-50"
+                className="type-meta rounded-md bg-red-600 px-3 py-1.5 font-semibold text-ink hover:bg-red-500 disabled:opacity-50"
               >
                 {deleting ? "Deleting..." : "Delete world"}
               </button>

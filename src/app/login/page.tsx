@@ -48,10 +48,10 @@ export default function LoginPage() {
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-surface-0 px-4">
-      <div className="w-full max-w-sm rounded-2xl border border-surface-line bg-surface-1 p-7 shadow-card">
+      <div className="w-full max-w-sm rounded-[4px] border border-surface-line bg-surface-1 p-7 ">
         <Link
           href="/discover"
-          className="mb-6 inline-flex items-center gap-2 font-display text-lg font-bold text-white"
+          className="mb-6 inline-flex items-center gap-2 font-display text-lg font-bold text-ink"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
@@ -62,10 +62,10 @@ export default function LoginPage() {
           Cleave
         </Link>
 
-        <h1 className="type-display text-white">
+        <h1 className="type-display text-ink">
           {mode === "login" ? "Log in" : "Create account"}
         </h1>
-        <p className="type-meta mt-1 text-zinc-400">
+        <p className="type-meta mt-1 text-ink-mute">
           {mode === "login"
             ? "Pick up where you left off."
             : "Choose a username to build worlds and play with friends."}
@@ -73,7 +73,7 @@ export default function LoginPage() {
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label htmlFor="username" className="type-meta mb-1.5 block font-medium text-zinc-200">
+            <label htmlFor="username" className="type-meta mb-1.5 block font-medium text-ink-strong">
               Username
             </label>
             <input
@@ -81,13 +81,13 @@ export default function LoginPage() {
               autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              className="type-body h-10 w-full rounded-lg border border-surface-line bg-surface-0 px-3 text-zinc-100 placeholder-zinc-500 transition-colors focus:border-accent focus:outline-none"
+              className="type-body h-10 w-full rounded-[3px] border border-surface-line bg-surface-0 px-3 text-ink placeholder-ink-mute transition-colors focus:border-ink focus:outline-none"
               required
             />
           </div>
 
           <div>
-            <label htmlFor="password" className="type-meta mb-1.5 block font-medium text-zinc-200">
+            <label htmlFor="password" className="type-meta mb-1.5 block font-medium text-ink-strong">
               Password
             </label>
             <div className="relative">
@@ -97,13 +97,13 @@ export default function LoginPage() {
                 autoComplete={mode === "login" ? "current-password" : "new-password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="type-body h-10 w-full rounded-lg border border-surface-line bg-surface-0 px-3 pr-14 text-zinc-100 placeholder-zinc-500 transition-colors focus:border-accent focus:outline-none"
+                className="type-body h-10 w-full rounded-[3px] border border-surface-line bg-surface-0 px-3 pr-14 text-ink placeholder-ink-mute transition-colors focus:border-ink focus:outline-none"
                 required
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
-                className="type-meta absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-100"
+                className="type-meta absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-mute hover:text-ink"
               >
                 {showPassword ? "Hide" : "Show"}
               </button>
@@ -113,7 +113,7 @@ export default function LoginPage() {
           {error && (
             <p
               role="alert"
-              className="type-meta rounded-lg border border-red-500/40 bg-red-950/40 px-3 py-2 text-red-200"
+              className="type-meta rounded-[3px] border border-red-500/40 bg-red-950/40 px-3 py-2 text-red-200"
             >
               {error}
             </p>
@@ -122,7 +122,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="type-body h-10 w-full rounded-lg bg-accent font-semibold text-zinc-950 transition-colors hover:bg-accent-hover disabled:opacity-50"
+            className="type-body h-10 w-full rounded-[3px] bg-accent font-semibold text-[#2b2622] transition-colors hover:bg-accent-hover disabled:opacity-50"
           >
             {loading ? "Please wait..." : mode === "login" ? "Log in" : "Sign up"}
           </button>
@@ -134,7 +134,7 @@ export default function LoginPage() {
             setMode(mode === "login" ? "register" : "login");
             setError(null);
           }}
-          className="type-meta mt-5 w-full text-center text-zinc-400 hover:text-white"
+          className="type-meta mt-5 w-full text-center text-ink-mute hover:text-ink"
         >
           {mode === "login" ? "Need an account? Sign up" : "Already have an account? Log in"}
         </button>

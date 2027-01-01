@@ -64,12 +64,12 @@ export function FriendsSidebar() {
       className="hidden w-64 shrink-0 border-l border-surface-line bg-surface-0 p-3 xl:flex xl:flex-col"
     >
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="type-meta font-semibold uppercase tracking-wider text-zinc-300">
+        <h2 className="type-meta font-semibold uppercase tracking-wider text-ink-body">
           Friends ({onlineCount})
         </h2>
         <Link
           href="/friends"
-          className="type-meta font-medium text-zinc-300 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          className="type-meta font-medium text-ink-body hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           Manage
         </Link>
@@ -88,33 +88,33 @@ export function FriendsSidebar() {
           ))}
         </div>
       ) : error ? (
-        <div className="rounded-lg border border-surface-line bg-surface-1 p-3">
-          <p className="type-meta text-zinc-300">Could not load friends.</p>
+        <div className="rounded-[3px] border border-surface-line bg-surface-1 p-3">
+          <p className="type-meta text-ink-body">Could not load friends.</p>
           <button
             type="button"
             onClick={load}
-            className="type-meta mt-2.5 w-full rounded-md border border-surface-line bg-surface-2 px-3 py-1.5 font-medium text-zinc-100 hover:border-zinc-500"
+            className="type-meta mt-2.5 w-full rounded-md border border-surface-line bg-surface-2 px-3 py-1.5 font-medium text-ink hover:border-ink-mute"
           >
             Retry
           </button>
         </div>
       ) : friends.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-surface-line bg-surface-1 p-3.5">
-          <p className="type-meta font-semibold text-zinc-100">No friends yet</p>
-          <p className="type-meta mt-1 leading-relaxed text-zinc-400">
+        <div className="rounded-[3px] border border-dashed border-surface-line bg-surface-1 p-3.5">
+          <p className="type-meta font-semibold text-ink">No friends yet</p>
+          <p className="type-meta mt-1 leading-relaxed text-ink-mute">
             Friends can visit your worlds and collaborate on builds.
           </p>
           <div className="mt-3 flex flex-col gap-2">
             <button
               type="button"
               onClick={handleCopyInvite}
-              className="type-meta w-full rounded-md border border-surface-line bg-surface-2 px-3 py-1.5 font-medium text-zinc-100 transition-colors hover:border-accent/60 hover:text-white active:scale-[0.98]"
+              className="type-meta w-full rounded-md border border-surface-line bg-surface-2 px-3 py-1.5 font-medium text-ink transition-colors hover:border-ink-mute hover:text-ink active:scale-[0.98]"
             >
               {copied ? "Invite link copied!" : "Invite via Link"}
             </button>
             <Link
               href="/friends"
-              className="type-meta block w-full rounded-md border border-surface-line bg-surface-0 px-3 py-1.5 text-center font-medium text-zinc-300 transition-colors hover:border-zinc-500 hover:text-white active:scale-[0.98]"
+              className="type-meta block w-full rounded-md border border-surface-line bg-surface-0 px-3 py-1.5 text-center font-medium text-ink-body transition-colors hover:border-ink-mute hover:text-ink active:scale-[0.98]"
             >
               Find Creators
             </Link>
@@ -133,11 +133,11 @@ export function FriendsSidebar() {
               <div className="min-w-0 flex-1">
                 <Link
                   href={`/users/${encodeURIComponent(f.username)}`}
-                  className="type-meta block truncate font-medium text-zinc-100 hover:text-accent"
+                  className="type-meta block truncate font-medium text-ink hover:text-accent"
                 >
                   {f.username}
                 </Link>
-                <p className="type-meta truncate text-zinc-400">
+                <p className="type-meta truncate text-ink-mute">
                   {f.status === "IN_GAME" && f.currentGame
                     ? f.currentGame.title
                     : f.status === "ONLINE"
@@ -148,7 +148,7 @@ export function FriendsSidebar() {
               {f.status === "IN_GAME" && f.currentGame && (
                 <Link
                   href={`/play/${encodeURIComponent(f.currentGame.id)}?joinFriend=${encodeURIComponent(f.id)}`}
-                  className="type-meta rounded-md bg-accent px-2 py-1 font-semibold text-zinc-950 hover:bg-accent-hover"
+                  className="type-meta rounded-md bg-accent px-2 py-1 font-semibold text-[#2b2622] hover:bg-accent-hover"
                 >
                   Join
                 </Link>
