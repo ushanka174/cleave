@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { SceneData } from "@/types/scene";
 import { applyClearBlueSky } from "./skybox";
 import { loadSceneObjects } from "./sceneLoader";
-import { clonePlayerRigGlb, type GlbRigInstance } from "./rigLoader";
+import { createOriginalRig } from "./originalRig";
 import { createBlockRig, type AvatarSkin } from "./playerRig";
 import { attachControls } from "./controls";
 import {
@@ -88,39 +88,25 @@ interface RemotePlayer {
   chatExpiresAt: number;
 }
 
-function buildRig(skin: AvatarSkin, _onError?: (msg: string) => void): RigHandle {
-  const container = new THREE.Group();
-  const basic = createBlockRig(skin);
-  container.add(basic.root);
-
-  let activeGlb: GlbRigInstance | null = null;
-  let disposed = false;
-
-  void clonePlayerRigGlb(skin).then((glb) => {
-    if (!glb) return;
-    if (disposed) {
-      glb.dispose();
-      return;
-    }
-    container.remove(basic.root);
-    basic.dispose();
-    container.add(glb.root);
-    activeGlb = glb;
-  });
-
-  return {
-    root: container,
-    triggerAction: () => activeGlb?.triggerAction(),
-    updateAnimation: (dt, speed, grounded) => {
-      if (activeGlb) activeGlb.updateAnimation(dt, speed, grounded);
-      else basic.updateAnimation(dt, speed, grounded);
-    },
-    dispose: () => {
-      disposed = true;
-      if (activeGlb) activeGlb.dispose();
-      else basic.dispose();
-    },
-  };
+function buildRig(skin: AvatarSkin, onError?: (msg: string) => void): RigHandle {
+  try {
+    const orig = createOriginalRig(skin);
+    return {
+      root: orig.root,
+      updateAnimation: (dt, speed, grounded, vx, vz, vy, yaw) =>
+        orig.updateAnimation(dt, speed, grounded, vx, vz, vy, yaw),
+      dispose: () => orig.dispose(),
+    };
+  } catch (err) {
+    console.warn("Original rig failed, falling back to basic block rig:", err);
+    onError?.(`Original rig error: ${err instanceof Error ? err.message : String(err)}`);
+    const basic = createBlockRig(skin);
+    return {
+      root: basic.root,
+      updateAnimation: (dt, speed, grounded) => basic.updateAnimation(dt, speed, grounded),
+      dispose: () => basic.dispose(),
+    };
+  }
 }
 
 export function createGameRuntime(
