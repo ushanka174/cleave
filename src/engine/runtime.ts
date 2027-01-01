@@ -58,6 +58,7 @@ export interface RuntimeOptions {
 type RigHandle = {
   root: THREE.Group;
   triggerAction?: () => void;
+  triggerEmote?: (id: "wave" | "dance") => void;
   updateAnimation: (
     dt: number,
     speed: number,
@@ -94,6 +95,7 @@ function buildRig(skin: AvatarSkin, onError?: (msg: string) => void): RigHandle 
     return {
       root: enhanced.root,
       triggerAction: () => enhanced.triggerAction(),
+      triggerEmote: (id) => enhanced.triggerEmote(id),
       updateAnimation: (dt, speed, grounded, vx, vz, vy, yaw) =>
         enhanced.updateAnimation(dt, speed, grounded, vx, vz, vy, yaw),
       dispose: () => enhanced.dispose(),
@@ -178,7 +180,13 @@ export function createGameRuntime(
     if (tag === "INPUT" || tag === "TEXTAREA") return;
     if (e.key === "e" || e.key === "E") rig.triggerAction?.();
   };
+  const onEmoteEvent = (e: Event) => {
+    const id = (e as CustomEvent<{ id?: string }>).detail?.id;
+    if (id === "wave" || id === "dance") rig.triggerEmote?.(id);
+    else if (id === "action") rig.triggerAction?.();
+  };
   window.addEventListener("keydown", onActionKey);
+  window.addEventListener("cleave:emote", onEmoteEvent);
   scene.add(rig.root);
 
   // Local player overhead chat bubble
@@ -643,6 +651,7 @@ export function createGameRuntime(
       clearLocalChatBubble();
       Array.from(remotePlayers.keys()).forEach((id) => removeRemotePlayer(id));
       window.removeEventListener("keydown", onActionKey);
+      window.removeEventListener("cleave:emote", onEmoteEvent);
       controls.dispose();
       disposeSky?.();
       world.dispose();

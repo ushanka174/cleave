@@ -3,14 +3,17 @@ import { createOriginalRig, type OriginalRigInstance } from "./originalRig";
 import type { AvatarSkin } from "./playerRig";
 import {
   applyAccessoryPose,
+  getEmoteSpec,
   resetAccessoryGroups,
   resolveAccessoryAction,
+  type AccessoryActionId,
   type ActionSpec,
 } from "./accessoryAnims";
 
 export interface EnhancedRigInstance extends OriginalRigInstance {
   action: ActionSpec;
   triggerAction: () => void;
+  triggerEmote: (id: AccessoryActionId) => void;
 }
 
 export function createEnhancedRig(skin: AvatarSkin): EnhancedRigInstance {
@@ -27,16 +30,20 @@ export function createEnhancedRig(skin: AvatarSkin): EnhancedRigInstance {
   const leftLeg = body?.children[1];
   const rightLeg = body?.children[2];
 
-  // Lock exact starting ground height so body.position.y can NEVER drift downward
   const baseBodyY = body ? body.position.y : 2;
+  let activeSpec: ActionSpec = action;
   let actionElapsed = -1;
+
+  const startSpec = (spec: ActionSpec) => {
+    activeSpec = spec;
+    actionElapsed = 0;
+  };
 
   return {
     root: orig.root,
     action,
-    triggerAction: () => {
-      actionElapsed = 0;
-    },
+    triggerAction: () => startSpec(action),
+    triggerEmote: (id: AccessoryActionId) => startSpec(getEmoteSpec(id)),
     updateAnimation: (dt, speed, grounded, vx, vz, vy, yaw) => {
       if (body) body.position.y = baseBodyY;
       resetAccessoryGroups(hatGroup, backGroup);
@@ -45,14 +52,14 @@ export function createEnhancedRig(skin: AvatarSkin): EnhancedRigInstance {
 
       if (actionElapsed >= 0) {
         actionElapsed += dt;
-        const progress = actionElapsed / action.durationSec;
+        const progress = actionElapsed / activeSpec.durationSec;
         if (progress >= 1) {
           actionElapsed = -1;
           if (body) body.position.y = baseBodyY;
           resetAccessoryGroups(hatGroup, backGroup);
         } else {
           applyAccessoryPose(
-            action.id,
+            activeSpec.id,
             progress,
             {
               body,

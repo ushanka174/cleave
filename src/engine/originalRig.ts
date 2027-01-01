@@ -2328,14 +2328,33 @@ export function createOriginalRig(skin: AvatarSkin): OriginalRigInstance {
     blinkOffset: 0,
   };
 
+  let prevGrounded = true;
+  let prevYaw = 0;
+
   return {
     root: rig.root,
     updateAnimation(dt, speed, grounded, vx = 0, vz = 0, vy = 0, yaw = 0) {
+      const safeDt = Math.max(0.001, Math.min(0.05, dt));
+      // Trigger crisp landing dip & squash when touching down from a jump/fall
+      if (grounded && !prevGrounded) {
+        ent.landDip = Math.min(0.32, Math.abs(ent.vel.y) * 0.0045 + 0.08);
+        ent.squash = Math.max(0.84, 1 - ent.landDip * 0.55);
+      }
+      prevGrounded = grounded;
+
+      // Smooth turn banking proportional to angular yaw velocity
+      let dyaw = yaw - prevYaw;
+      while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+      while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+      prevYaw = yaw;
+      const targetBank = Math.max(-0.22, Math.min(0.22, (-dyaw / safeDt) * 0.035));
+      ent.turnBank += (targetBank - ent.turnBank) * (1 - Math.exp(-12 * safeDt));
+
       ent.grounded = grounded;
       ent.vel.set(vx, vy, vz);
       ent.yaw = yaw;
       ent.sprinting = speed > ent.walkSpeed * 1.28;
-      animateEntityRig(ent, rig, dt);
+      animateEntityRig(ent, rig, safeDt);
     },
     dispose() {
       rig.dispose();

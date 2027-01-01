@@ -183,6 +183,17 @@ export function GameChat({
     lastSentRef.current = now;
     sendingRef.current = true;
 
+    // Slash emote commands (/wave, /hello, /dance, /e)
+    const lower = text.toLowerCase();
+    if (lower === "/wave" || lower === "/hello" || lower === "/dance" || lower === "/e" || lower === "/emote") {
+      const emoteId = lower === "/dance" ? "dance" : lower === "/e" || lower === "/emote" ? "action" : "wave";
+      window.dispatchEvent(new CustomEvent("cleave:emote", { detail: { id: emoteId } }));
+      setDraft("");
+      sendingRef.current = false;
+      requestAnimationFrame(() => inputRef.current?.blur());
+      return;
+    }
+
     const currentIdentity = identityRef.current ?? getOrCreateGuestIdentity();
     const msg: ChatMessage = {
       id: makeMessageId(),
@@ -255,7 +266,7 @@ export function GameChat({
           >
             {messages.length === 0 ? (
               <p className="text-[11px] text-zinc-500">
-                {connected ? "Press / to chat" : "Local chat (configure room worker or Supabase Realtime for live chat)"}
+                {connected ? "Press / to chat · /wave · /dance" : "Local chat (configure room worker or Supabase Realtime for live chat)"}
               </p>
             ) : (
               messages.map((m) => (
