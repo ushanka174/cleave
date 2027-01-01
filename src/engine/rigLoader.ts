@@ -142,15 +142,20 @@ export async function clonePlayerRigGlb(
         if (progress >= 1) {
           actionElapsed = -1;
         } else {
-          applyAccessoryPose(action.id, progress, {
-            body,
-            upperBody,
-            head,
-            leftArm,
-            rightArm,
-            leftLeg,
-            rightLeg,
-          });
+          applyAccessoryPose(
+            action.id,
+            progress,
+            {
+              body,
+              upperBody,
+              head,
+              leftArm,
+              rightArm,
+              leftLeg,
+              rightLeg,
+            },
+            baseBodyY
+          );
         }
       }
     },
